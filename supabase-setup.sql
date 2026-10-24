@@ -910,6 +910,7 @@ end;
 $$;
 
 -- ---------- 7. Участники ----------
+drop function if exists public.get_chat_members(uuid);
 create or replace function public.get_chat_members(p_chat uuid)
 returns table (user_id uuid, username text, first_name text, last_name text, avatar_url text,
                role text, muted_until timestamptz, joined_at timestamptz)
@@ -1303,3 +1304,583 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ============================================================
+-- ЭТАП 9 + статусы сообщений + «был в сети» + админ-панель
+-- Скрипт безопасно запускать повторно.
+-- ============================================================
+
+-- ---------- 0. Права на profiles: клиент меняет только безопасные поля ----------
+-- (раньше пользователь мог бы сам себе поставить галочку «официальный аккаунт»)
+alter table public.profiles add column if not exists is_verified boolean not null default false;
+alter table public.profiles add column if not exists last_seen_visibility text not null default 'all'
+  check (last_seen_visibility in ('all','friends','none'));
+
+revoke update on public.profiles from authenticated;
+grant update (first_name, last_name, bio, avatar_url, onboarding_completed,
+              restrict_voice, restrict_media, avatar_visibility, profile_visibility, last_seen_visibility)
+  on public.profiles to authenticated;
+
+-- При удалении аккаунта связанные данные не должны блокировать удаление
+alter table public.messages drop constraint if exists messages_sender_id_fkey;
+alter table public.messages add constraint messages_sender_id_fkey
+  foreign key (sender_id) references public.profiles (id) on delete cascade;
+alter table public.messages drop constraint if exists messages_reply_to_id_fkey;
+alter table public.messages add constraint messages_reply_to_id_fkey
+  foreign key (reply_to_id) references public.messages (id) on delete set null;
+alter table public.chats drop constraint if exists chats_created_by_fkey;
+alter table public.chats add constraint chats_created_by_fkey
+  foreign key (created_by) references public.profiles (id) on delete set null;
+
+-- ---------- 1. Статусы сообщений: ✓ отправлено, ✓✓ прочитано ----------
+alter table public.chat_participants add column if not exists last_read_at timestamptz not null default now();
+
+create or replace function public.mark_chat_read(p_chat uuid)
+returns void language sql security definer set search_path = public as $$
+  update public.chat_participants set last_read_at = now() where chat_id = p_chat and user_id = auth.uid()
+$$;
+grant execute on function public.mark_chat_read(uuid) to authenticated;
+
+-- ---------- 2. «Был в сети» (с настройкой приватности) ----------
+create table if not exists public.user_presence (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  last_seen_at timestamptz not null default now()
+);
+alter table public.user_presence enable row level security;
+
+create or replace function public.can_see_last_seen(p_target uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() = p_target or coalesce((
+    select case p.last_seen_visibility
+      when 'all' then true
+      when 'friends' then exists (
+        select 1 from public.friend_requests f
+        where f.status = 'accepted'
+          and ((f.from_user = auth.uid() and f.to_user = p_target) or (f.from_user = p_target and f.to_user = auth.uid())))
+      else false end
+    from public.profiles p where p.id = p_target), false)
+$$;
+grant execute on function public.can_see_last_seen(uuid) to authenticated;
+
+drop policy if exists presence_select on public.user_presence;
+create policy presence_select on public.user_presence for select using (public.can_see_last_seen(user_id));
+
+create or replace function public.touch_presence()
+returns void language sql security definer set search_path = public as $$
+  insert into public.user_presence (user_id, last_seen_at) values (auth.uid(), now())
+  on conflict (user_id) do update set last_seen_at = excluded.last_seen_at
+$$;
+grant execute on function public.touch_presence() to authenticated;
+
+-- ---------- 3. Удаление личного чата у обоих ----------
+create or replace function public.delete_direct_chat(p_chat uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats c join public.chat_participants cp on cp.chat_id = c.id
+                 where c.id = p_chat and c.type = 'direct' and cp.user_id = auth.uid()) then
+    raise exception 'Чат не найден';
+  end if;
+  delete from public.chats where id = p_chat;
+end;
+$$;
+grant execute on function public.delete_direct_chat(uuid) to authenticated;
+
+-- ---------- 4. Ответы на комментарии в каналах ----------
+alter table public.post_comments add column if not exists reply_to_id uuid references public.post_comments (id) on delete set null;
+drop function if exists public.add_post_comment(uuid, text);
+create or replace function public.add_post_comment(p_post uuid, p_content text, p_reply_to uuid default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); m record; c record; p record; new_id uuid;
+begin
+  select chat_id into m from public.messages where id = p_post and deleted_for_everyone = false;
+  if m is null then raise exception 'Публикация не найдена'; end if;
+  select type, comments_enabled into c from public.chats where id = m.chat_id;
+  if c.type <> 'channel' then raise exception 'Комментарии доступны только в каналах'; end if;
+  if not c.comments_enabled then raise exception 'Комментарии отключены'; end if;
+  select role, muted_until into p from public.chat_participants where chat_id = m.chat_id and user_id = me;
+  if p is null then raise exception 'Нет доступа'; end if;
+  if p.muted_until is not null and p.muted_until > now() then
+    raise exception 'Вы заглушены — осталось % мин.', ceil(extract(epoch from (p.muted_until - now())) / 60.0)::int;
+  end if;
+  if p_content is null or length(trim(p_content)) = 0 then raise exception 'Пустой комментарий'; end if;
+  if p_reply_to is not null and not exists (select 1 from public.post_comments where id = p_reply_to and post_id = p_post) then
+    raise exception 'Комментарий, на который вы отвечаете, не найден';
+  end if;
+  insert into public.post_comments (post_id, chat_id, user_id, content, reply_to_id)
+    values (p_post, m.chat_id, me, trim(p_content), p_reply_to) returning id into new_id;
+  return new_id;
+end;
+$$;
+grant execute on function public.add_post_comment(uuid, text, uuid) to authenticated;
+
+-- ---------- 5. Админ: коды, роли, ограничения аккаунтов ----------
+create table if not exists public.activation_codes (
+  code_hash text primary key,
+  role text not null default 'admin',
+  redeemed_by uuid references public.profiles (id) on delete set null,
+  redeemed_at timestamptz
+);
+create table if not exists public.app_admins (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  granted_at timestamptz not null default now()
+);
+create table if not exists public.activation_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid,
+  success boolean not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.account_restrictions (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  banned_until timestamptz,
+  reason text,
+  must_change_password boolean not null default false,
+  password_hash_at_ban text,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.admin_audit_log (
+  id bigint generated always as identity primary key,
+  admin_id uuid references public.profiles (id) on delete set null,
+  action text not null,
+  target_id uuid,
+  details text,
+  created_at timestamptz not null default now()
+);
+alter table public.activation_codes enable row level security;
+alter table public.app_admins enable row level security;
+alter table public.activation_attempts enable row level security;
+alter table public.account_restrictions enable row level security;
+alter table public.admin_audit_log enable row level security;
+
+-- Клиент видит только собственные записи; всё остальное — только через функции ниже
+drop policy if exists admins_select_own on public.app_admins;
+create policy admins_select_own on public.app_admins for select using (user_id = auth.uid());
+drop policy if exists restrictions_select_own on public.account_restrictions;
+create policy restrictions_select_own on public.account_restrictions for select using (user_id = auth.uid());
+
+-- Одноразовый активационный код хранится ТОЛЬКО в виде хэша (сам код в репозитории не лежит)
+insert into public.activation_codes (code_hash, role) values ('156e74541369e8063fa7484339aea49783232c58874ba3fc90d0bb88f0e747f4', 'admin')
+  on conflict (code_hash) do nothing;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_admins where user_id = auth.uid())
+$$;
+grant execute on function public.is_admin() to authenticated;
+
+-- Заблокированный или обязанный сменить пароль аккаунт не видит чаты и не может писать
+create or replace function public.can_use_app(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (
+    select 1 from public.account_restrictions r
+    where r.user_id = p_user and ((r.banned_until is not null and r.banned_until > now()) or r.must_change_password))
+$$;
+grant execute on function public.can_use_app(uuid) to authenticated;
+
+create or replace function public.is_chat_member(p_chat uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.can_use_app(auth.uid())
+     and exists (select 1 from public.chat_participants where chat_id = p_chat and user_id = auth.uid())
+$$;
+create or replace function public.is_chat_staff(p_chat uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.can_use_app(auth.uid())
+     and exists (select 1 from public.chat_participants
+                 where chat_id = p_chat and user_id = auth.uid() and role in ('owner','admin','moderator'))
+$$;
+
+create or replace function public.log_admin_action(p_admin uuid, p_action text, p_target uuid, p_details text default null)
+returns void language sql security definer set search_path = public as $$
+  insert into public.admin_audit_log (admin_id, action, target_id, details) values (p_admin, p_action, p_target, p_details)
+$$;
+revoke execute on function public.log_admin_action(uuid, text, uuid, text) from public, anon, authenticated;
+
+-- Ввод кода. Возвращает: ok | invalid | used | too_many (не исключения — чтобы попытки записывались)
+create or replace function public.redeem_activation_code(p_code text)
+returns text language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); norm text; h text; c record; fails integer;
+begin
+  if me is null then return 'invalid'; end if;
+  select count(*) into fails from public.activation_attempts
+    where user_id = me and success = false and created_at > now() - interval '15 minutes';
+  if fails >= 5 then return 'too_many'; end if;
+
+  norm := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  h := encode(sha256(convert_to(norm, 'UTF8')), 'hex');
+  select * into c from public.activation_codes where code_hash = h for update;
+  if c is null then
+    insert into public.activation_attempts (user_id, success) values (me, false);
+    return 'invalid';
+  end if;
+  if c.redeemed_at is not null then
+    insert into public.activation_attempts (user_id, success) values (me, false);
+    return 'used';
+  end if;
+  update public.activation_codes set redeemed_by = me, redeemed_at = now() where code_hash = h;
+  if c.role = 'admin' then
+    insert into public.app_admins (user_id) values (me) on conflict do nothing;
+  end if;
+  insert into public.activation_attempts (user_id, success) values (me, true);
+  perform public.log_admin_action(me, 'activate', me, 'активация кода');
+  return 'ok';
+end;
+$$;
+grant execute on function public.redeem_activation_code(text) to authenticated;
+
+create or replace function public.admin_list_users(p_search text default null, p_limit integer default 50, p_offset integer default 0)
+returns table (user_id uuid, username text, first_name text, last_name text, avatar_url text, email text,
+               is_verified boolean, created_at timestamptz, last_seen_at timestamptz, banned_until timestamptz,
+               is_admin boolean, total_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select p.id, p.username, p.first_name, p.last_name, p.avatar_url, u.email::text, p.is_verified, p.created_at,
+           pr.last_seen_at, r.banned_until,
+           exists (select 1 from public.app_admins a where a.user_id = p.id),
+           count(*) over ()
+    from public.profiles p
+    join auth.users u on u.id = p.id
+    left join public.user_presence pr on pr.user_id = p.id
+    left join public.account_restrictions r on r.user_id = p.id
+    where coalesce(p_search, '') = ''
+       or p.username ilike '%' || p_search || '%'
+       or u.email ilike '%' || p_search || '%'
+       or (coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) ilike '%' || p_search || '%'
+    order by p.created_at desc
+    limit greatest(1, least(p_limit, 200)) offset greatest(0, p_offset);
+end;
+$$;
+grant execute on function public.admin_list_users(text, integer, integer) to authenticated;
+
+create or replace function public.admin_set_verified(p_user uuid, p_value boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  update public.profiles set is_verified = p_value where id = p_user;
+  perform public.log_admin_action(auth.uid(), case when p_value then 'verify' else 'unverify' end, p_user, null);
+end;
+$$;
+grant execute on function public.admin_set_verified(uuid, boolean) to authenticated;
+
+-- В каких чатах состоит аккаунт (только факт участия — переписку админ не читает)
+create or replace function public.admin_get_user_chats(p_user uuid)
+returns table (chat_id uuid, chat_type text, title text, role text, members_count bigint, partner_name text, partner_username text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select c.id, c.type, c.title, cp.role,
+           (select count(*) from public.chat_participants x where x.chat_id = c.id),
+           (select nullif(trim(coalesce(pp.first_name, '') || ' ' || coalesce(pp.last_name, '')), '')
+              from public.chat_participants x join public.profiles pp on pp.id = x.user_id
+              where x.chat_id = c.id and x.user_id <> p_user and c.type = 'direct' limit 1),
+           (select pp.username from public.chat_participants x join public.profiles pp on pp.id = x.user_id
+              where x.chat_id = c.id and x.user_id <> p_user and c.type = 'direct' limit 1)
+    from public.chat_participants cp
+    join public.chats c on c.id = cp.chat_id
+    where cp.user_id = p_user
+    order by c.created_at desc;
+end;
+$$;
+grant execute on function public.admin_get_user_chats(uuid) to authenticated;
+
+create or replace function public.admin_ban_user(p_user uuid, p_minutes integer, p_reason text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); h text; until timestamptz;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if p_user = me then raise exception 'Нельзя заблокировать самого себя'; end if;
+  if exists (select 1 from public.app_admins where user_id = p_user) then raise exception 'Нельзя блокировать администратора'; end if;
+  if p_minutes is null or p_minutes <= 0 then raise exception 'Укажите срок блокировки'; end if;
+  until := now() + make_interval(mins => p_minutes);
+  select encrypted_password into h from auth.users where id = p_user;
+  update auth.users set banned_until = until where id = p_user;
+  insert into public.account_restrictions (user_id, banned_until, reason, must_change_password, password_hash_at_ban, created_by)
+    values (p_user, until, nullif(trim(coalesce(p_reason, '')), ''), true, h, me)
+    on conflict (user_id) do update set banned_until = excluded.banned_until, reason = excluded.reason,
+      must_change_password = true, password_hash_at_ban = excluded.password_hash_at_ban,
+      created_by = excluded.created_by, created_at = now();
+  begin
+    delete from auth.sessions where user_id = p_user;   -- выбросить аккаунт из всех открытых сессий
+  exception when others then null;
+  end;
+  perform public.log_admin_action(me, 'ban', p_user, p_minutes || ' мин.' || coalesce(' — ' || nullif(trim(p_reason), ''), ''));
+end;
+$$;
+grant execute on function public.admin_ban_user(uuid, integer, text) to authenticated;
+
+create or replace function public.admin_unban_user(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  update auth.users set banned_until = null where id = p_user;
+  -- блокировка снимается, но владелец всё равно должен сменить пароль
+  update public.account_restrictions set banned_until = null where user_id = p_user;
+  perform public.log_admin_action(auth.uid(), 'unban', p_user, null);
+end;
+$$;
+grant execute on function public.admin_unban_user(uuid) to authenticated;
+
+-- После окончания блокировки владелец обязан сменить пароль; сервер проверяет, что пароль реально изменился
+create or replace function public.clear_must_change_password()
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r record; cur text;
+begin
+  select * into r from public.account_restrictions where user_id = me;
+  if r is null or not r.must_change_password then return; end if;
+  if r.banned_until is not null and r.banned_until > now() then raise exception 'Аккаунт заблокирован'; end if;
+  select encrypted_password into cur from auth.users where id = me;
+  if cur is not distinct from r.password_hash_at_ban then raise exception 'Пароль ещё не изменён'; end if;
+  update public.account_restrictions set must_change_password = false, password_hash_at_ban = null where user_id = me;
+end;
+$$;
+grant execute on function public.clear_must_change_password() to authenticated;
+
+create or replace function public.admin_delete_user(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r record; succ uuid; info text;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if p_user = me then raise exception 'Нельзя удалить самого себя'; end if;
+  if exists (select 1 from public.app_admins where user_id = p_user) then raise exception 'Нельзя удалить администратора'; end if;
+  select '@' || p.username || ' / ' || coalesce(u.email, '') into info
+    from public.profiles p join auth.users u on u.id = p.id where p.id = p_user;
+  if info is null then raise exception 'Аккаунт не найден'; end if;
+
+  -- личные чаты удаляются целиком
+  delete from public.chats where type = 'direct'
+    and id in (select chat_id from public.chat_participants where user_id = p_user);
+  -- группы и каналы: владение переходит дальше, а если участников не осталось — чат удаляется
+  for r in select cp.chat_id from public.chat_participants cp where cp.user_id = p_user and cp.role = 'owner' loop
+    select user_id into succ from public.chat_participants
+      where chat_id = r.chat_id and user_id <> p_user
+      order by public.role_rank(role) desc, joined_at asc limit 1;
+    if succ is null then
+      delete from public.chats where id = r.chat_id;
+    else
+      update public.chat_participants set role = 'owner' where chat_id = r.chat_id and user_id = succ;
+    end if;
+  end loop;
+
+  perform public.log_admin_action(me, 'delete_user', null, info);
+  delete from auth.users where id = p_user;
+end;
+$$;
+grant execute on function public.admin_delete_user(uuid) to authenticated;
+
+create or replace function public.admin_get_audit(p_limit integer default 50)
+returns table (created_at timestamptz, action text, details text, admin_name text, target_name text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select l.created_at, l.action, l.details,
+           nullif(trim(coalesce(a.first_name, '') || ' ' || coalesce(a.last_name, '')), ''),
+           nullif(trim(coalesce(t.first_name, '') || ' ' || coalesce(t.last_name, '')), '')
+    from public.admin_audit_log l
+    left join public.profiles a on a.id = l.admin_id
+    left join public.profiles t on t.id = l.target_id
+    order by l.created_at desc, l.id desc
+    limit greatest(1, least(p_limit, 200));
+end;
+$$;
+grant execute on function public.admin_get_audit(integer) to authenticated;
+
+-- get_chat_members теперь отдаёт и признак «официальный аккаунт»
+drop function if exists public.get_chat_members(uuid);
+create or replace function public.get_chat_members(p_chat uuid)
+returns table (user_id uuid, username text, first_name text, last_name text, avatar_url text, is_verified boolean,
+               role text, muted_until timestamptz, joined_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_chat_member(p_chat) then raise exception 'Нет доступа'; end if;
+  return query
+    select cp.user_id, p.username, p.first_name, p.last_name, p.avatar_url, p.is_verified, cp.role, cp.muted_until, cp.joined_at
+    from public.chat_participants cp
+    join public.profiles p on p.id = cp.user_id
+    where cp.chat_id = p_chat
+    order by public.role_rank(cp.role) desc, cp.joined_at asc;
+end;
+$$;
+grant execute on function public.get_chat_members(uuid) to authenticated;
+
+-- ---------- 6. Этап 9: публикации на странице, реакции, комментарии, рейтинг ----------
+create table if not exists public.profile_posts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  media_type text not null check (media_type in ('image', 'video')),
+  media_url text not null,
+  caption text,
+  duration_seconds integer check (duration_seconds is null or duration_seconds <= 30),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.profile_post_reactions (
+  post_id uuid references public.profile_posts (id) on delete cascade,
+  user_id uuid references public.profiles (id) on delete cascade,
+  value smallint not null check (value in (1, -1)),
+  primary key (post_id, user_id)
+);
+create table if not exists public.profile_post_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.profile_posts (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  content text not null check (length(trim(content)) > 0),
+  reply_to_id uuid references public.profile_post_comments (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists profile_posts_user_idx on public.profile_posts (user_id, created_at desc);
+create index if not exists profile_post_comments_post_idx on public.profile_post_comments (post_id, created_at);
+alter table public.profile_posts enable row level security;
+alter table public.profile_post_reactions enable row level security;
+alter table public.profile_post_comments enable row level security;
+alter table public.profile_post_comments replica identity full;
+
+create or replace function public.can_view_profile(p_target uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.can_use_app(auth.uid()) and (
+    auth.uid() = p_target or coalesce((
+      select case p.profile_visibility
+        when 'all' then true
+        when 'friends' then exists (
+          select 1 from public.friend_requests f
+          where f.status = 'accepted'
+            and ((f.from_user = auth.uid() and f.to_user = p_target) or (f.from_user = p_target and f.to_user = auth.uid())))
+        else false end
+      from public.profiles p where p.id = p_target), false))
+$$;
+grant execute on function public.can_view_profile(uuid) to authenticated;
+
+create or replace function public.can_view_post(p_post uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profile_posts pp where pp.id = p_post and public.can_view_profile(pp.user_id))
+$$;
+grant execute on function public.can_view_post(uuid) to authenticated;
+
+drop policy if exists pposts_select on public.profile_posts;
+create policy pposts_select on public.profile_posts for select using (public.can_view_profile(user_id));
+drop policy if exists pposts_insert on public.profile_posts;
+create policy pposts_insert on public.profile_posts for insert
+  with check (user_id = auth.uid() and public.can_use_app(auth.uid()));
+drop policy if exists pposts_delete on public.profile_posts;
+create policy pposts_delete on public.profile_posts for delete using (user_id = auth.uid() or public.is_admin());
+drop policy if exists preactions_select on public.profile_post_reactions;
+create policy preactions_select on public.profile_post_reactions for select using (public.can_view_post(post_id));
+drop policy if exists pcomments_select on public.profile_post_comments;
+create policy pcomments_select on public.profile_post_comments for select using (public.can_view_post(post_id));
+
+-- Публикации аккаунта с подсчётами; если профиль скрыт настройками приватности — пусто
+create or replace function public.get_profile_posts(p_user uuid)
+returns table (id uuid, user_id uuid, media_type text, media_url text, caption text, duration_seconds integer,
+               created_at timestamptz, up_count bigint, down_count bigint, my_value integer, comment_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.can_view_profile(p_user) then return; end if;
+  return query
+    select pp.id, pp.user_id, pp.media_type, pp.media_url, pp.caption, pp.duration_seconds, pp.created_at,
+           (select count(*) from public.profile_post_reactions r where r.post_id = pp.id and r.value = 1),
+           (select count(*) from public.profile_post_reactions r where r.post_id = pp.id and r.value = -1),
+           coalesce((select r.value::integer from public.profile_post_reactions r where r.post_id = pp.id and r.user_id = auth.uid()), 0),
+           (select count(*) from public.profile_post_comments c where c.post_id = pp.id)
+    from public.profile_posts pp
+    where pp.user_id = p_user
+    order by pp.created_at desc;
+end;
+$$;
+grant execute on function public.get_profile_posts(uuid) to authenticated;
+
+-- Рейтинг = 1,5 за каждую публикацию + 10 за каждый лайк − 12 за каждый дизлайк
+create or replace function public.get_profile_summary(p_user uuid)
+returns table (can_view boolean, post_count bigint, likes bigint, dislikes bigint, rating numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare ok boolean; pc bigint; lk bigint; dl bigint;
+begin
+  ok := public.can_view_profile(p_user);
+  if not ok then
+    return query select false, 0::bigint, 0::bigint, 0::bigint, 0::numeric;
+    return;
+  end if;
+  select count(*) into pc from public.profile_posts where user_id = p_user;
+  select count(*) filter (where r.value = 1), count(*) filter (where r.value = -1) into lk, dl
+    from public.profile_post_reactions r join public.profile_posts pp on pp.id = r.post_id where pp.user_id = p_user;
+  return query select true, pc, lk, dl, (pc * 1.5 + lk * 10 - dl * 12)::numeric;
+end;
+$$;
+grant execute on function public.get_profile_summary(uuid) to authenticated;
+
+create or replace function public.react_to_profile_post(p_post uuid, p_value integer)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); owner uuid; existing smallint;
+begin
+  if p_value not in (1, -1) then raise exception 'Недопустимая реакция'; end if;
+  select user_id into owner from public.profile_posts where id = p_post;
+  if owner is null then raise exception 'Публикация не найдена'; end if;
+  if not public.can_view_profile(owner) then raise exception 'Нет доступа'; end if;
+  if owner = me then raise exception 'Нельзя оценивать собственные публикации'; end if;
+  select value into existing from public.profile_post_reactions where post_id = p_post and user_id = me;
+  if existing is null then
+    insert into public.profile_post_reactions (post_id, user_id, value) values (p_post, me, p_value);
+  elsif existing = p_value then
+    delete from public.profile_post_reactions where post_id = p_post and user_id = me;
+  else
+    update public.profile_post_reactions set value = p_value where post_id = p_post and user_id = me;
+  end if;
+end;
+$$;
+grant execute on function public.react_to_profile_post(uuid, integer) to authenticated;
+
+create or replace function public.add_profile_post_comment(p_post uuid, p_content text, p_reply_to uuid default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); new_id uuid;
+begin
+  if not public.can_view_post(p_post) then raise exception 'Нет доступа'; end if;
+  if p_content is null or length(trim(p_content)) = 0 then raise exception 'Пустой комментарий'; end if;
+  if p_reply_to is not null and not exists (select 1 from public.profile_post_comments where id = p_reply_to and post_id = p_post) then
+    raise exception 'Комментарий, на который вы отвечаете, не найден';
+  end if;
+  insert into public.profile_post_comments (post_id, user_id, content, reply_to_id)
+    values (p_post, me, trim(p_content), p_reply_to) returning id into new_id;
+  return new_id;
+end;
+$$;
+grant execute on function public.add_profile_post_comment(uuid, text, uuid) to authenticated;
+
+create or replace function public.delete_profile_post_comment(p_comment uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); k record; owner uuid;
+begin
+  select post_id, user_id into k from public.profile_post_comments where id = p_comment;
+  if k is null then return; end if;
+  select user_id into owner from public.profile_posts where id = k.post_id;
+  if k.user_id <> me and owner is distinct from me and not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  delete from public.profile_post_comments where id = p_comment;
+end;
+$$;
+grant execute on function public.delete_profile_post_comment(uuid) to authenticated;
+
+-- Хранилище публикаций (до 50 МБ на файл на бесплатном тарифе)
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('posts', 'posts', true, 52428800)
+on conflict (id) do nothing;
+drop policy if exists posts_read on storage.objects;
+create policy posts_read on storage.objects for select using (bucket_id = 'posts');
+drop policy if exists posts_insert_own on storage.objects;
+create policy posts_insert_own on storage.objects for insert
+  with check (bucket_id = 'posts' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists posts_delete_own on storage.objects;
+create policy posts_delete_own on storage.objects for delete
+  using (bucket_id = 'posts' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Живые обновления: галочки прочтения и комментарии под публикациями
+do $$
+declare t text;
+begin
+  foreach t in array array['chat_participants', 'profile_post_comments'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';
