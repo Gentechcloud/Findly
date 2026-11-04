@@ -12,7 +12,7 @@ function fmt(t) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export default function VideoMessagePlayer({ src }) {
+export default function VideoMessagePlayer({ src, width = 260, autoPlay = false }) {
   const videoRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -37,7 +37,7 @@ export default function VideoMessagePlayer({ src }) {
 
   return (
     <Box
-      sx={{ position: 'relative', width: 260, maxWidth: '100%', borderRadius: 3, overflow: 'hidden', bgcolor: '#000', lineHeight: 0 }}
+      sx={{ position: 'relative', width, maxWidth: '100%', borderRadius: 3, overflow: 'hidden', bgcolor: '#000', lineHeight: 0 }}
       onMouseEnter={() => setShowControls(true)}
       onMouseLeave={() => playing && setShowControls(false)}
     >
@@ -46,6 +46,7 @@ export default function VideoMessagePlayer({ src }) {
         ref={videoRef}
         src={src}
         playsInline
+        autoPlay={autoPlay}
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => { setPlaying(false); setShowControls(true); }}

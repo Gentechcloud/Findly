@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Box,
-  Typography,
-  List,
-  ListItemButton,
-  ButtonBase,
-  CircularProgress,
-  Divider,
+  Box, Typography, List, ListItemButton, ButtonBase, CircularProgress, Divider, Menu, MenuItem, ListItemIcon,
+  ListItemText, Dialog, DialogTitle, DialogContent, DialogActions, Button, Snackbar, Alert,
 } from '@mui/material';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded';
+import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
+import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import DoneRoundedIcon from '@mui/icons-material/DoneRounded';
+import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
-
+import VerifiedBadge from '../../components/common/VerifiedBadge';
 import Stack from '../../components/common/Stack';
+
 function timeLabel(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -26,22 +26,25 @@ function timeLabel(iso) {
   return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
 
-function previewFor(m, myId) {
+function previewFor(m) {
   if (!m) return 'Начните переписку';
-  let text;
-  if (m.deleted_for_everyone) text = 'Сообщение удалено';
-  else if (m.message_type === 'voice') text = '🎤 Голосовое сообщение';
-  else if (m.message_type === 'image') text = '📷 Фото';
-  else if (m.message_type === 'video') text = '🎬 Видео';
-  else if (m.message_type === 'file') text = '📎 Файл';
-  else text = m.content;
-  return m.sender_id === myId ? `Вы: ${text}` : text;
+  if (m.deleted_for_everyone) return 'Сообщение удалено';
+  if (m.message_type === 'voice') return '🎤 Голосовое сообщение';
+  if (m.message_type === 'image') return '📷 Фото';
+  if (m.message_type === 'video') return '🎬 Видео';
+  if (m.message_type === 'file') return '📎 Файл';
+  return m.content;
 }
 
-export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios }) {
+export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved }) {
   const [chats, setChats] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [menu, setMenu] = useState(null);       // { x, y, item }
+  const [confirm, setConfirm] = useState(null); // item
+  const [error, setError] = useState('');
   const loadedOnce = useRef(false);
+  const pressTimer = useRef(null);
+  const longPressed = useRef(false);
 
   async function load() {
     if (!loadedOnce.current) setLoading(true);
@@ -56,19 +59,20 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
     const directIds = all.filter((c) => c.type === 'direct').map((c) => c.id);
     const otherByChat = {};
+    const readByChat = {};
     if (directIds.length) {
       const { data: participants } = await supabase
-        .from('chat_participants').select('chat_id, user_id').in('chat_id', directIds).neq('user_id', myId);
+        .from('chat_participants').select('chat_id, user_id, last_read_at').in('chat_id', directIds).neq('user_id', myId);
       const otherUserIds = [...new Set((participants || []).map((p) => p.user_id))];
       let profilesById = {};
       if (otherUserIds.length) {
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, username, first_name, last_name, avatar_url, restrict_voice, restrict_media')
+          .select('id, username, first_name, last_name, avatar_url, is_verified, restrict_voice, restrict_media')
           .in('id', otherUserIds);
         profilesById = Object.fromEntries((profs || []).map((p) => [p.id, p]));
       }
-      (participants || []).forEach((p) => { otherByChat[p.chat_id] = profilesById[p.user_id]; });
+      (participants || []).forEach((p) => { otherByChat[p.chat_id] = profilesById[p.user_id]; readByChat[p.chat_id] = p.last_read_at; });
     }
 
     const { data: lastMessages } = await supabase
@@ -82,20 +86,19 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
     const list = all.map((c) => {
       const last = lastByChat[c.id];
+      const mine = !!last && last.sender_id === myId;
+      const base = { preview: previewFor(last), lastAt: last?.created_at, mine };
       if (c.type === 'direct') {
         const other = otherByChat[c.id];
+        const status = mine && !last.deleted_for_everyone
+          ? (readByChat[c.id] && new Date(readByChat[c.id]) >= new Date(last.created_at) ? 'read' : 'sent') : null;
         return {
-          chat: { id: c.id, type: 'direct', profile: other },
+          ...base, chat: { id: c.id, type: 'direct', profile: other },
           title: other ? `${other.first_name || ''} ${other.last_name || ''}`.trim() : '...',
-          avatarUrl: other?.avatar_url, avatarSeed: other?.username,
-          preview: previewFor(last, myId), lastAt: last?.created_at,
+          avatarUrl: other?.avatar_url, avatarSeed: other?.username, verified: !!other?.is_verified, status,
         };
       }
-      return {
-        chat: { ...c },
-        title: c.title, avatarUrl: c.avatar_url, avatarSeed: c.id, kind: c.type,
-        preview: previewFor(last, myId), lastAt: last?.created_at,
-      };
+      return { ...base, chat: { ...c }, title: c.title, avatarUrl: c.avatar_url, avatarSeed: c.id, kind: c.type, status: null };
     }).sort((a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0));
 
     setChats(list);
@@ -105,18 +108,42 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
   useEffect(() => { load(); }, [myId, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Список обновляется сам, когда приходит новое сообщение в любой из моих чатов
+  // Список обновляется сам: новые сообщения, прочтение собеседником, удаление чата
   useEffect(() => {
     let timer;
+    const reload = () => { clearTimeout(timer); timer = setTimeout(load, 400); };
     const channel = supabase
       .channel(`chatlist:${myId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
-        clearTimeout(timer);
-        timer = setTimeout(load, 400);
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, reload)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_participants' }, reload)
       .subscribe();
     return () => { clearTimeout(timer); supabase.removeChannel(channel); };
   }, [myId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Долгое нажатие / правая кнопка мыши — меню «Удалить чат» / «Покинуть»
+  const rowHandlers = (item) => ({
+    onContextMenu: (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, item }); },
+    onTouchStart: (e) => {
+      longPressed.current = false;
+      const t = e.touches[0];
+      pressTimer.current = setTimeout(() => { longPressed.current = true; setMenu({ x: t.clientX, y: t.clientY, item }); }, 520);
+    },
+    onTouchMove: () => clearTimeout(pressTimer.current),
+    onTouchEnd: () => clearTimeout(pressTimer.current),
+  });
+  const open = (item) => { if (longPressed.current) { longPressed.current = false; return; } onOpenChat(item.chat); };
+
+  async function runConfirm() {
+    const item = confirm;
+    setConfirm(null);
+    const isDirect = item.chat.type === 'direct';
+    const { error: err } = isDirect
+      ? await supabase.rpc('delete_direct_chat', { p_chat: item.chat.id })
+      : await supabase.rpc('leave_chat', { p_chat: item.chat.id });
+    if (err) { setError(err.message); return; }
+    onChatRemoved?.(item.chat.id);
+    load();
+  }
 
   if (loading) return <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress size={24} /></Box>;
 
@@ -134,63 +161,102 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
     ? <CampaignRoundedIcon sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} />
     : kind === 'group' ? <GroupsRoundedIcon sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} /> : null);
 
-  if (ios) {
-    return (
-      <Box>
-        {chats.map((c, i) => (
-          <Box key={c.chat.id}>
-            <ButtonBase
-              onClick={() => onOpenChat(c.chat)}
+  const Preview = ({ c, size }) => (
+    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
+      {c.status === 'read' && <DoneAllRoundedIcon data-testid="list-tick-read" sx={{ fontSize: 17, color: 'primary.main', flexShrink: 0 }} />}
+      {c.status === 'sent' && <DoneRoundedIcon data-testid="list-tick-sent" sx={{ fontSize: 17, color: 'text.secondary', flexShrink: 0 }} />}
+      <Typography noWrap sx={{ fontSize: size, color: 'text.secondary', mt: 0.1 }}>{c.mine && !c.status ? `Вы: ${c.preview}` : c.preview}</Typography>
+    </Stack>
+  );
+
+  const isDirectItem = menu?.item?.chat.type === 'direct';
+  const confirmDirect = confirm?.chat.type === 'direct';
+
+  return (
+    <>
+      {ios ? (
+        <Box>
+          {chats.map((c, i) => (
+            <Box key={c.chat.id}>
+              <ButtonBase
+                onClick={() => open(c)} {...rowHandlers(c)} component="div"
+                sx={{
+                  width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, px: 1.75, py: 1, textAlign: 'left', borderRadius: 0,
+                  bgcolor: c.chat.id === activeChatId ? 'primary.container' : 'transparent', userSelect: 'none', WebkitTouchCallout: 'none',
+                }}
+              >
+                <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={54} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                      <KindIcon kind={c.kind} />
+                      <Typography noWrap sx={{ fontSize: 17, fontWeight: 600 }}>{c.title || '...'}</Typography>
+                      {c.verified && <VerifiedBadge size={16} />}
+                    </Stack>
+                    <Typography sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }}>{timeLabel(c.lastAt)}</Typography>
+                  </Stack>
+                  <Preview c={c} size={15} />
+                </Box>
+              </ButtonBase>
+              {i < chats.length - 1 && <Divider sx={{ ml: '84px', borderBottomWidth: '0.5px' }} />}
+            </Box>
+          ))}
+        </Box>
+      ) : (
+        <List disablePadding sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+          {chats.map((c) => (
+            <ListItemButton
+              key={c.chat.id} selected={c.chat.id === activeChatId} onClick={() => open(c)} {...rowHandlers(c)}
               sx={{
-                width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, px: 1.75, py: 1, textAlign: 'left', borderRadius: 0,
-                bgcolor: c.chat.id === activeChatId ? 'primary.container' : 'transparent',
+                py: 1.25, px: 1.5, gap: 1.5, borderRadius: '16px', userSelect: 'none', WebkitTouchCallout: 'none',
+                '&.Mui-selected': { bgcolor: 'primary.container' }, '&.Mui-selected:hover': { bgcolor: 'primary.container' },
               }}
             >
-              <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={54} />
-              <Box sx={{ flex: 1, minWidth: 0 }}>
+              <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={48} />
+              <Stack sx={{ minWidth: 0, flex: 1 }}>
                 <Stack direction="row" alignItems="center" spacing={1}>
                   <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                     <KindIcon kind={c.kind} />
-                    <Typography noWrap sx={{ fontSize: 17, fontWeight: 600 }}>{c.title || '...'}</Typography>
+                    <Typography variant="titleSmall" noWrap>{c.title || '...'}</Typography>
+                    {c.verified && <VerifiedBadge size={15} />}
                   </Stack>
-                  <Typography sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }}>{timeLabel(c.lastAt)}</Typography>
+                  <Typography variant="labelSmall" color="text.secondary">{timeLabel(c.lastAt)}</Typography>
                 </Stack>
-                <Typography noWrap sx={{ fontSize: 15, color: 'text.secondary', mt: 0.1 }}>{c.preview}</Typography>
-              </Box>
-            </ButtonBase>
-            {i < chats.length - 1 && <Divider sx={{ ml: '84px', borderBottomWidth: '0.5px' }} />}
-          </Box>
-        ))}
-      </Box>
-    );
-  }
-
-  return (
-    <List disablePadding sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-      {chats.map((c) => (
-        <ListItemButton
-          key={c.chat.id}
-          selected={c.chat.id === activeChatId}
-          onClick={() => onOpenChat(c.chat)}
-          sx={{
-            py: 1.25, px: 1.5, gap: 1.5, borderRadius: '16px',
-            '&.Mui-selected': { bgcolor: 'primary.container' },
-            '&.Mui-selected:hover': { bgcolor: 'primary.container' },
-          }}
-        >
-          <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={48} />
-          <Stack sx={{ minWidth: 0, flex: 1 }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
-              <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
-                <KindIcon kind={c.kind} />
-                <Typography variant="titleSmall" noWrap>{c.title || '...'}</Typography>
+                <Preview c={c} size={14} />
               </Stack>
-              <Typography variant="labelSmall" color="text.secondary">{timeLabel(c.lastAt)}</Typography>
-            </Stack>
-            <Typography variant="bodyMedium" color="text.secondary" noWrap>{c.preview}</Typography>
-          </Stack>
-        </ListItemButton>
-      ))}
-    </List>
+            </ListItemButton>
+          ))}
+        </List>
+      )}
+
+      <Menu
+        open={!!menu} onClose={() => setMenu(null)} anchorReference="anchorPosition"
+        anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
+      >
+        <MenuItem onClick={() => { setConfirm(menu.item); setMenu(null); }} sx={{ color: 'error.main' }}>
+          <ListItemIcon>{isDirectItem ? <DeleteForeverRoundedIcon fontSize="small" color="error" /> : <LogoutRoundedIcon fontSize="small" color="error" />}</ListItemIcon>
+          <ListItemText>{isDirectItem ? 'Удалить чат' : (menu?.item?.chat.type === 'channel' ? 'Покинуть канал' : 'Покинуть группу')}</ListItemText>
+        </MenuItem>
+      </Menu>
+
+      <Dialog open={!!confirm} onClose={() => setConfirm(null)}>
+        <DialogTitle>{confirmDirect ? 'Удалить чат?' : 'Покинуть чат?'}</DialogTitle>
+        <DialogContent>
+          <Typography variant="bodyMedium">
+            {confirmDirect
+              ? `Переписка с «${confirm?.title}» будет удалена у вас и у собеседника без возможности восстановления.`
+              : `Вы больше не будете получать сообщения из «${confirm?.title}».`}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(null)}>Отмена</Button>
+          <Button color="error" onClick={runConfirm}>{confirmDirect ? 'Удалить у обоих' : 'Покинуть'}</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={!!error} autoHideDuration={5000} onClose={() => setError('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert severity="error" onClose={() => setError('')} sx={{ borderRadius: 4 }}>{error}</Alert>
+      </Snackbar>
+    </>
   );
 }

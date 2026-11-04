@@ -22,8 +22,12 @@ import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
 import InsertDriveFileRoundedIcon from '@mui/icons-material/InsertDriveFileRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DoneRoundedIcon from '@mui/icons-material/DoneRounded';
+import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import Waveform from '../../components/common/Waveform';
 import VideoMessagePlayer from './VideoMessagePlayer';
+import SwipeToReply from '../../components/common/SwipeToReply';
+import VerifiedBadge from '../../components/common/VerifiedBadge';
 import useBubbleSx from '../../theme/useBubble';
 import { colorFromString } from '../../theme/tokens';
 import { downloadUrl } from '../../native';
@@ -95,7 +99,7 @@ export function MessageContent({ message, mine, textSize }) {
 }
 
 export default function MessageBubble({
-  message, mine, replyPreview, senderName, senderSeed, variant = 'bubble', footer,
+  message, mine, reply, onJumpTo, status, highlight, senderName, senderVerified, senderSeed, variant = 'bubble', footer,
   canReply = true, canModerate = false,
   onReply, onEdit, onDeleteForMe, onDeleteForEveryone, onModDelete, onDownloadTxt,
 }) {
@@ -133,7 +137,8 @@ export default function MessageBubble({
     : { ...bubbleSx, px: 1.75, py: 1 };
 
   return (
-    <Box sx={wrapSx}>
+    <Box id={`msg-${message.id}`} sx={wrapSx}>
+      <SwipeToReply disabled={!canReply || editing} onReply={() => onReply?.(message)}>
       <Box
         onContextMenu={(e) => { e.preventDefault(); openMenuAt(e.clientX, e.clientY); }}
         onTouchStart={(e) => {
@@ -146,17 +151,22 @@ export default function MessageBubble({
         sx={{
           ...containerSx, cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
           transition: 'transform .12s ease', '&:active': { transform: 'scale(0.992)' },
+          ...(highlight ? { animation: 'findly-flash 1.4s ease', '@keyframes findly-flash': { '0%': { filter: 'brightness(1.45)' }, '100%': { filter: 'brightness(1)' } } } : {}),
         }}
       >
         {senderName && (
           <Typography sx={{ fontSize: 13, fontWeight: 600, color: isPost ? 'text.primary' : colorFromString(senderSeed || senderName), mb: 0.25 }}>
-            {senderName}
+            {senderName}{senderVerified && <VerifiedBadge size={14} />}
           </Typography>
         )}
 
-        {replyPreview && (
-          <Box sx={{ borderLeft: '3px solid', borderColor: mine ? 'rgba(255,255,255,0.6)' : 'primary.main', pl: 1, mb: 0.75, opacity: 0.85 }}>
-            <Typography variant="labelSmall" noWrap sx={{ display: 'block' }}>{replyPreview}</Typography>
+        {reply && (
+          <Box
+            onClick={(e) => { e.stopPropagation(); onJumpTo?.(reply.id); }}
+            sx={{ borderLeft: '3px solid', borderColor: mine ? 'rgba(255,255,255,0.75)' : 'primary.main', pl: 1, mb: 0.75, cursor: 'pointer', minWidth: 0 }}
+          >
+            <Typography noWrap sx={{ fontSize: 12.5, fontWeight: 600, color: mine ? 'inherit' : 'primary.main' }}>{reply.name}</Typography>
+            <Typography noWrap sx={{ fontSize: 13, opacity: 0.85 }}>{reply.text}</Typography>
           </Box>
         )}
 
@@ -175,13 +185,18 @@ export default function MessageBubble({
           <MessageContent message={message} mine={mine} textSize={bubbleSx.fontSize} />
         )}
 
-        <Typography sx={{ fontSize: 11, opacity: 0.65, textAlign: 'right', mt: 0.25 }}>
-          {message.edited_at ? 'изменено · ' : ''}
-          {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </Typography>
+        <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={0.4} sx={{ mt: 0.25, opacity: 0.75 }}>
+          <Typography sx={{ fontSize: 11 }}>
+            {message.edited_at ? 'изменено · ' : ''}
+            {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </Typography>
+          {mine && status === 'read' && <DoneAllRoundedIcon data-testid="tick-read" sx={{ fontSize: 16, opacity: 1 }} />}
+          {mine && status === 'sent' && <DoneRoundedIcon data-testid="tick-sent" sx={{ fontSize: 16 }} />}
+        </Stack>
 
         {footer && <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.5, cursor: 'default' }}>{footer}</Box>}
       </Box>
+      </SwipeToReply>
 
       <Menu
         open={!!menuAnchor} onClose={closeMenu}

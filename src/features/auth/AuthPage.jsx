@@ -64,7 +64,10 @@ export default function AuthPage({ onAuthed }) {
       }
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password: form.password });
       if (signInError) {
-        setError('Неверный логин/почта или пароль.');
+        const banned = signInError.code === 'user_banned' || /banned/i.test(signInError.message || '');
+        setError(banned
+          ? 'Аккаунт заблокирован. Если вы считаете, что это ошибка, напишите в поддержку и приложите подтверждающие материалы.'
+          : 'Неверный логин/почта или пароль.');
         setLoading(false);
         return;
       }

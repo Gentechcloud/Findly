@@ -15,6 +15,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
+import VerifiedBadge from '../../components/common/VerifiedBadge';
 
 import Stack from '../../components/common/Stack';
 export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus }) {
@@ -38,7 +39,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
         const exactUsername = q.slice(1);
         const { data } = await supabase
           .from('profiles')
-          .select('id, username, first_name, last_name, avatar_url, avatar_visibility, restrict_voice, restrict_media')
+          .select('id, username, first_name, last_name, avatar_url, is_verified, avatar_visibility, restrict_voice, restrict_media')
           .eq('username', exactUsername)
           .maybeSingle();
         setUserResult(data || null);
@@ -160,7 +161,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
                     size={44}
                   />
                   <Stack sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="titleSmall" noWrap>{userResult.first_name} {userResult.last_name}</Typography>
+                    <Typography variant="titleSmall" noWrap>{userResult.first_name} {userResult.last_name}{userResult.is_verified && <VerifiedBadge size={14} />}</Typography>
                     <Typography variant="labelSmall" color="text.secondary">@{userResult.username}</Typography>
                   </Stack>
                   {relStatus === 'friends' && (

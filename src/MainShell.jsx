@@ -45,6 +45,8 @@ import ChatWindow from './features/chats/ChatWindow';
 import FriendsList from './features/friends/FriendsList';
 import MailCenter from './features/friends/MailCenter';
 import CreateChatDialog from './features/groups/CreateChatDialog';
+import ActivationCodeDialog from './features/admin/ActivationCodeDialog';
+import AdminPanel from './features/admin/AdminPanel';
 import SettingsTab from './features/settings/SettingsTab';
 import IosSettings from './features/settings/IosSettings';
 import ProfileTab from './features/profile/ProfileTab';
@@ -112,6 +114,24 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const [hasUnread, setHasUnread] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [createKind, setCreateKind] = useState(null); // null | 'group' | 'channel'
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  const checkAdmin = useCallback(async () => {
+    const { data } = await supabase.rpc('is_admin');
+    setIsAdmin(data === true);
+  }, []);
+  useEffect(() => { checkAdmin(); }, [checkAdmin, myId]);
+
+  // «Был в сети»: пока приложение открыто, отмечаемся раз в минуту
+  useEffect(() => {
+    const ping = () => { if (document.visibilityState === 'visible') supabase.rpc('touch_presence'); };
+    ping();
+    const timer = setInterval(ping, 60000);
+    document.addEventListener('visibilitychange', ping);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', ping); };
+  }, [myId]);
 
   useBackHandler(searchOpen, () => setSearchOpen(false));
 
@@ -152,7 +172,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     let other = null;
     if (participant?.user_id) {
       const { data: prof } = await supabase
-        .from('profiles').select('id, username, first_name, last_name, avatar_url, restrict_voice, restrict_media')
+        .from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified, restrict_voice, restrict_media')
         .eq('id', participant.user_id).maybeSingle();
       other = prof;
     }
@@ -195,7 +215,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   );
 
   const chatListEl = (
-    <ChatList myId={myId} activeChatId={activeChat?.id} onOpenChat={openChat} refreshKey={chatListRefresh} ios={iosMobile} />
+    <ChatList
+      myId={myId} activeChatId={activeChat?.id} onOpenChat={openChat} refreshKey={chatListRefresh} ios={iosMobile}
+      onChatRemoved={(id) => setActiveChat((cur) => (cur?.id === id ? null : cur))}
+    />
   );
   const chatWindowEl = activeChat && (
     <ChatWindow
@@ -208,7 +231,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     <FriendsList myId={myId} onOpenChat={openChat} refreshKey={friendsRefresh} ios={iosMobile} onError={setSnackbar} />
   );
   const profileEl = (
-    <ProfileTab profile={profile} username={username} onLogout={onLogout} onProfileRefresh={onProfileRefresh} myId={myId} />
+    <ProfileTab profile={profile} username={username} onLogout={onLogout} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
   );
 
   const dialogs = (
@@ -243,6 +266,9 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
         </Stack>
       </Dialog>
 
+      <ActivationCodeDialog open={codeOpen} onClose={() => setCodeOpen(false)} isAdmin={isAdmin} onActivated={checkAdmin} />
+      {isAdmin && <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />}
+
       <Snackbar open={!!snackbar} autoHideDuration={5000} onClose={() => setSnackbar('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setSnackbar('')} sx={{ borderRadius: 4 }}>{snackbar}</Alert>
       </Snackbar>
@@ -253,6 +279,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     <SettingsTab
       onLogout={onLogout} myId={myId} profile={profile} email={session.user.email}
       onProfileRefresh={onProfileRefresh} onOpenSearch={() => setSearchOpen(true)}
+      isAdmin={isAdmin} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
     />
   );
 
@@ -287,6 +314,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   profile={profile} username={username} email={session.user.email} myId={myId}
                   onProfileRefresh={onProfileRefresh} onLogout={onLogout}
                   onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(3)}
+                  isAdmin={isAdmin} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
               )}
               {nav === 3 && (

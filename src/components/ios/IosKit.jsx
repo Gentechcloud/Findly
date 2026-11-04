@@ -7,7 +7,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 // Полупрозрачный фон панелей (как в iOS: размытие содержимого под шапкой / панелью вкладок)
 const barBg = (t) => (t.palette.mode === 'dark' ? 'rgba(28,28,30,0.82)' : 'rgba(249,249,249,0.86)');
 
-export function IosHeader({ title, subtitle, left, right, onTitleClick }) {
+export function IosHeader({ title, subtitle, subtitleHighlight, left, right, onTitleClick }) {
   return (
     <Box
       sx={{
@@ -25,7 +25,7 @@ export function IosHeader({ title, subtitle, left, right, onTitleClick }) {
         >
           <Typography noWrap sx={{ fontSize: 17, fontWeight: 600, lineHeight: 1.2 }}>{title}</Typography>
           {subtitle && (
-            <Typography noWrap sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.2 }}>{subtitle}</Typography>
+            <Typography noWrap sx={{ fontSize: 12, color: subtitleHighlight ? 'primary.main' : 'text.secondary', lineHeight: 1.2 }}>{subtitle}</Typography>
           )}
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 }}>{right}</Box>

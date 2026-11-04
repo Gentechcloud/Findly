@@ -19,6 +19,7 @@ import PersonRemoveRoundedIcon from '@mui/icons-material/PersonRemoveRounded';
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
+import VerifiedBadge from '../../components/common/VerifiedBadge';
 import ProfileViewDialog from '../../components/common/ProfileViewDialog';
 
 import Stack from '../../components/common/Stack';
@@ -39,7 +40,7 @@ export default function FriendsList({ myId, onOpenChat, refreshKey, ios, onError
     if (friendIds.length === 0) { setFriends([]); setLoading(false); return; }
     const { data: profs } = await supabase
       .from('profiles')
-      .select('id, username, first_name, last_name, avatar_url, bio, restrict_voice, restrict_media')
+      .select('id, username, first_name, last_name, avatar_url, bio, is_verified, restrict_voice, restrict_media')
       .in('id', friendIds);
     setFriends(profs || []);
     setLoading(false);
@@ -100,7 +101,7 @@ export default function FriendsList({ myId, onOpenChat, refreshKey, ios, onError
               <ButtonBase onClick={() => openChat(f)} component="div" sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, px: 1.75, py: 1, textAlign: 'left', borderRadius: 0 }}>
                 <FindlyAvatar src={f.avatar_url} name={`${f.first_name || ''} ${f.last_name || ''}`} seed={f.username} size={46} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography noWrap sx={{ fontSize: 17, fontWeight: 500 }}>{f.first_name} {f.last_name}</Typography>
+                  <Typography noWrap sx={{ fontSize: 17, fontWeight: 500 }}>{f.first_name} {f.last_name}{f.is_verified && <VerifiedBadge size={15} />}</Typography>
                   <Typography noWrap sx={{ fontSize: 14, color: 'text.secondary' }}>@{f.username}</Typography>
                 </Box>
                 {infoButton(f)}
@@ -115,7 +116,7 @@ export default function FriendsList({ myId, onOpenChat, refreshKey, ios, onError
             <ListItemButton key={f.id} onClick={() => openChat(f)} sx={{ py: 1.25, px: 1.5, gap: 1.5, borderRadius: '16px' }}>
               <FindlyAvatar src={f.avatar_url} name={`${f.first_name || ''} ${f.last_name || ''}`} seed={f.username} size={48} />
               <Stack sx={{ minWidth: 0, flex: 1 }}>
-                <Typography variant="titleSmall" noWrap>{f.first_name} {f.last_name}</Typography>
+                <Typography variant="titleSmall" noWrap>{f.first_name} {f.last_name}{f.is_verified && <VerifiedBadge size={14} />}</Typography>
                 <Typography variant="bodyMedium" color="text.secondary" noWrap>@{f.username}</Typography>
               </Stack>
               {infoButton(f)}
@@ -139,7 +140,7 @@ export default function FriendsList({ myId, onOpenChat, refreshKey, ios, onError
         </MenuItem>
       </Menu>
 
-      <ProfileViewDialog open={!!viewingProfile} onClose={() => setViewingProfile(null)} profile={viewingProfile} />
+      <ProfileViewDialog open={!!viewingProfile} onClose={() => setViewingProfile(null)} profile={viewingProfile} myId={myId} />
     </>
   );
 }

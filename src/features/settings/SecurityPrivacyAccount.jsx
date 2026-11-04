@@ -28,6 +28,7 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   const [restrictMedia, setRestrictMedia] = useState(profile?.restrict_media || false);
   const [avatarVis, setAvatarVis] = useState(profile?.avatar_visibility || 'all');
   const [profileVis, setProfileVis] = useState(profile?.profile_visibility || 'all');
+  const [lastSeenVis, setLastSeenVis] = useState(profile?.last_seen_visibility || 'all');
   const [avatarHint, setAvatarHint] = useState(false);
   const [blocked, setBlocked] = useState([]);
   const [loadingBlocked, setLoadingBlocked] = useState(true);
@@ -143,6 +144,17 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
                 <MenuItem value="all">Все</MenuItem>
                 <MenuItem value="friends">Только друзья</MenuItem>
               </Select>
+            </Box>
+            <Box>
+              <Typography variant="bodyMedium" gutterBottom>Время последнего посещения видят</Typography>
+              <Select size="small" value={lastSeenVis} onChange={(e) => { setLastSeenVis(e.target.value); saveSecurity({ last_seen_visibility: e.target.value }); }} fullWidth>
+                <MenuItem value="all">Все</MenuItem>
+                <MenuItem value="friends">Только друзья</MenuItem>
+                <MenuItem value="none">Никто</MenuItem>
+              </Select>
+              <Typography variant="bodySmall" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                Если скрыто, другим показывается «был(а) недавно».
+              </Typography>
             </Box>
           </Stack>
         </CardContent>

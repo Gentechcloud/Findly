@@ -37,6 +37,7 @@ import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
+import VerifiedBadge from '../../components/common/VerifiedBadge';
 import useFriends from '../friends/useFriends';
 import { useBackHandler } from '../../native';
 
@@ -295,7 +296,7 @@ export default function GroupInfoPanel({ open, onClose, chat, members, myId, onC
                   <FindlyAvatar src={m.avatar_url} name={`${m.first_name || ''} ${m.last_name || ''}`} seed={m.username} size={40} />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography noWrap sx={{ fontSize: 16 }}>
-                      {m.first_name} {m.last_name}{m.user_id === myId ? ' (вы)' : ''}
+                      {m.first_name} {m.last_name}{m.is_verified && <VerifiedBadge size={14} />}{m.user_id === myId ? ' (вы)' : ''}
                     </Typography>
                     <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
                       @{m.username}{muted(m) ? ' · заглушён' : ''}

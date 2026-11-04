@@ -14,6 +14,11 @@ import {
   ListItemIcon,
   ListItemText,
   ButtonBase,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -27,13 +32,16 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
+import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import ProfileViewDialog from '../../components/common/ProfileViewDialog';
 import { IosHeader, IosBackButton } from '../../components/ios/IosKit';
 import MessageBubble from './MessageBubble';
 import VoiceRecorder from './VoiceRecorder';
-import CommentsDialog from './CommentsDialog';
+import CommentsPanel from './CommentsPanel';
+import VerifiedBadge from '../../components/common/VerifiedBadge';
+import { formatLastSeen, isOnline, messageSnippet } from '../../lib/format';
 import GroupInfoPanel from '../groups/GroupInfoPanel';
 import { saveText } from '../../native';
 
@@ -133,7 +141,13 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [reactions, setReactions] = useState([]);
   const [commentCounts, setCommentCounts] = useState({});
   const [commentsPost, setCommentsPost] = useState(null);
+  const [readState, setReadState] = useState([]);            // кто до какого момента прочитал чат
+  const [lastSeen, setLastSeen] = useState(undefined);       // undefined — грузится, null — скрыто/неизвестно
+  const [highlightId, setHighlightId] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [, setClock] = useState(0);
   const bottomRef = useRef(null);
+  const verifyRef = useRef(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => { setMeta(chat); }, [chat]);
@@ -185,6 +199,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `chat_id=eq.${chatId}` }, (payload) => {
         setMessages((prev) => prev.map((m) => (m.id === payload.new.id ? payload.new : m)));
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, () => { verifyRef.current?.(); })
       .subscribe();
     return () => { cancelled = true; supabase.removeChannel(channel); };
   }, [chatId, myId]);
@@ -196,7 +211,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     if (isDirect) return;
     const unknown = [...new Set(messages.map((m) => m.sender_id))].filter((id) => id && !membersById[id] && !extraProfiles[id]);
     if (!unknown.length) return;
-    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url').in('id', unknown)
+    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified').in('id', unknown)
       .then(({ data }) => setExtraProfiles((prev) => ({ ...prev, ...Object.fromEntries((data || []).map((p) => [p.id, p])) })));
   }, [messages, membersById]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -236,6 +251,79 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     const { error: err } = await supabase.rpc('react_to_post', { p_message: messageId, p_value: value });
     if (err) setError(err.message); else loadChannelData();
   }
+
+  // ---------- статусы прочтения (✓ отправлено, ✓✓ прочитано) ----------
+  const loadReadState = useCallback(async () => {
+    if (isChannel) return;
+    const { data } = await supabase.from('chat_participants').select('user_id, last_read_at').eq('chat_id', chatId);
+    setReadState(data || []);
+  }, [chatId, isChannel]);
+
+  useEffect(() => {
+    if (isChannel) return undefined;
+    loadReadState();
+    const channel = supabase
+      .channel(`read:${chatId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_participants', filter: `chat_id=eq.${chatId}` }, (payload) => {
+        setReadState((prev) => [...prev.filter((r) => r.user_id !== payload.new.user_id), { user_id: payload.new.user_id, last_read_at: payload.new.last_read_at }]);
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [chatId, isChannel, loadReadState]);
+
+  // Пока чат открыт и окно активно — отмечаем сообщения прочитанными
+  const markRead = useMemo(() => {
+    let timer;
+    return () => {
+      if (isChannel) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (document.visibilityState === 'visible') supabase.rpc('mark_chat_read', { p_chat: chatId });
+      }, 400);
+    };
+  }, [chatId, isChannel]);
+  useEffect(() => { if (!loading) markRead(); }, [loading, messages.length, markRead]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') markRead(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  }, [markRead]);
+
+  function statusOf(m) {
+    if (m.sender_id !== myId || isChannel) return null;
+    const readAt = readState.filter((r) => r.user_id !== myId)
+      .reduce((mx, r) => Math.max(mx, new Date(r.last_read_at).getTime()), 0);
+    return readAt >= new Date(m.created_at).getTime() ? 'read' : 'sent';
+  }
+
+  // ---------- «был в сети» (личные чаты) ----------
+  const loadLastSeen = useCallback(async () => {
+    if (!isDirect || !otherProfile?.id) return;
+    const { data } = await supabase.from('user_presence').select('last_seen_at').eq('user_id', otherProfile.id).maybeSingle();
+    setLastSeen(data ? data.last_seen_at : null);
+  }, [isDirect, otherProfile?.id]);
+
+  useEffect(() => {
+    if (!isDirect) return undefined;
+    loadLastSeen();
+    const timer = setInterval(() => { loadLastSeen(); setClock((k) => k + 1); }, 30000);
+    return () => clearInterval(timer);
+  }, [isDirect, loadLastSeen]);
+
+  // ---------- чат удалён собеседником ----------
+  verifyRef.current = async () => {
+    if (!isDirect) return;
+    const { data } = await supabase.from('chats').select('id').eq('id', chatId).maybeSingle();
+    if (!data) { setError('Этот чат был удалён'); onLeft?.(); }
+  };
+  useEffect(() => {
+    if (!isDirect) return undefined;
+    const timer = setInterval(() => verifyRef.current?.(), 20000);
+    const onVisible = () => { if (document.visibilityState === 'visible') verifyRef.current?.(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [isDirect, chatId]);
 
   // ---------- блокировка (личные чаты) ----------
   useEffect(() => {
@@ -332,6 +420,22 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     saveText(`message-${message.id.slice(0, 8)}.txt`, `${new Date(message.created_at).toLocaleString()}\n\n${message.content}`);
   }
 
+  function jumpTo(id) {
+    const el = document.getElementById(`msg-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightId(id);
+    setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 1500);
+  }
+
+  async function deleteDirectChat() {
+    setConfirmDelete(false);
+    const { error: err } = await supabase.rpc('delete_direct_chat', { p_chat: chatId });
+    if (err) { setError(err.message); return; }
+    onChatsChanged?.();
+    onLeft?.();
+  }
+
   async function panelChanged() {
     await Promise.all([loadMembers(), reloadMeta()]);
     onChatsChanged?.();
@@ -339,12 +443,14 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
 
   // ---------- шапка ----------
   const title = isDirect ? (otherProfile ? `${otherProfile.first_name || ''} ${otherProfile.last_name || ''}`.trim() : '...') : meta.title;
+  const online = isDirect && lastSeen !== undefined && lastSeen !== null && isOnline(lastSeen);
   const subtitle = isDirect
-    ? `@${otherProfile?.username || ''}`
+    ? (lastSeen === undefined ? `@${otherProfile?.username || ''}` : formatLastSeen(lastSeen))
     : `${isChannel ? 'Канал' : 'Группа'}${members.length ? ` · ${members.length} ${isChannel ? 'подписчиков' : 'участников'}` : ''}`;
   const headerAvatar = (size) => (isDirect
     ? <FindlyAvatar src={otherProfile?.avatar_url} name={title} seed={otherProfile?.username} size={size} />
     : <FindlyAvatar src={meta.avatar_url} name={meta.title || 'Чат'} seed={chatId} size={size} />);
+  const titleNode = <>{title}{isDirect && otherProfile?.is_verified && <VerifiedBadge size={15} />}</>;
   const openHeaderTarget = () => (isDirect ? setProfileOpen(true) : setInfoOpen(true));
 
   // ---------- права на отправку ----------
@@ -359,6 +465,13 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const slowHint = !isDirect && !isChannel && meta.slow_mode_seconds > 0 && myRole === 'member'
     ? `Медленный режим: одно сообщение в ${slowLabel(meta.slow_mode_seconds)}` : null;
 
+  const senderName = (id) => {
+    if (id === myId) return 'Вы';
+    if (isDirect) return title;
+    const p = membersById[id] || extraProfiles[id];
+    return p ? `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.username : 'Пользователь';
+  };
+
   const personLabel = (id) => {
     const p = membersById[id] || extraProfiles[id];
     return p ? `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.username : 'Пользователь';
@@ -369,9 +482,16 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       {/* ---- Шапка ---- */}
       {ios ? (
         <IosHeader
-          title={title} subtitle={subtitle}
+          title={titleNode} subtitle={subtitle} subtitleHighlight={online}
           left={<IosBackButton label="Чаты" onClick={onBack} />}
-          right={<ButtonBase onClick={openHeaderTarget} sx={{ borderRadius: '50%', mr: 0.5 }}>{headerAvatar(36)}</ButtonBase>}
+          right={(
+            <>
+              {isDirect && otherProfile?.id && (
+                <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Меню чата"><MoreVertRoundedIcon sx={{ color: 'primary.main' }} /></IconButton>
+              )}
+              <ButtonBase onClick={openHeaderTarget} sx={{ borderRadius: '50%', mr: 0.5 }}>{headerAvatar(36)}</ButtonBase>
+            </>
+          )}
           onTitleClick={openHeaderTarget}
         />
       ) : (
@@ -380,25 +500,13 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           <ButtonBase onClick={openHeaderTarget} sx={{ gap: 1.5, borderRadius: 2, textAlign: 'left', minWidth: 0 }}>
             {headerAvatar(40)}
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="titleMedium" noWrap>{title}</Typography>
-              <Typography variant="labelSmall" color="text.secondary" noWrap sx={{ display: 'block' }}>{subtitle}</Typography>
+              <Typography variant="titleMedium" noWrap>{titleNode}</Typography>
+              <Typography variant="labelSmall" color={online ? 'primary.main' : 'text.secondary'} noWrap sx={{ display: 'block' }}>{subtitle}</Typography>
             </Box>
           </ButtonBase>
           <Box sx={{ flex: 1 }} />
           {isDirect && otherProfile?.id && (
-            <>
-              <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)}><MoreVertRoundedIcon /></IconButton>
-              <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-                <MenuItem onClick={() => { setMenuAnchor(null); setProfileOpen(true); }}>
-                  <ListItemIcon><PersonRoundedIcon fontSize="small" /></ListItemIcon>
-                  <ListItemText>Профиль</ListItemText>
-                </MenuItem>
-                <MenuItem onClick={handleBlock} sx={{ color: 'error.main' }} disabled={isBlocked}>
-                  <ListItemIcon><BlockRoundedIcon fontSize="small" color="error" /></ListItemIcon>
-                  <ListItemText>{isBlocked ? 'Уже заблокирован' : 'Заблокировать'}</ListItemText>
-                </MenuItem>
-              </Menu>
-            </>
+            <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Меню чата"><MoreVertRoundedIcon /></IconButton>
           )}
           {!isDirect && <IconButton onClick={() => setInfoOpen(true)}><InfoOutlinedIcon /></IconButton>}
         </Stack>
@@ -427,7 +535,13 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             const canModerate = !isDirect && isStaff && !mine && RANK[myRole] > RANK[senderRole];
             const common = {
               message: m, mine,
-              replyPreview: m.reply_to_id ? (byId[m.reply_to_id]?.content || 'сообщение') : null,
+              reply: m.reply_to_id ? {
+                id: m.reply_to_id,
+                name: byId[m.reply_to_id] ? senderName(byId[m.reply_to_id].sender_id) : 'Сообщение',
+                text: byId[m.reply_to_id] ? messageSnippet(byId[m.reply_to_id]) : 'удалено',
+              } : null,
+              onJumpTo: jumpTo, status: statusOf(m), highlight: highlightId === m.id,
+              senderVerified: !!(membersById[m.sender_id]?.is_verified || extraProfiles[m.sender_id]?.is_verified),
               senderName: showName ? personLabel(m.sender_id) : null,
               senderSeed: m.sender_id,
               canModerate,
@@ -475,7 +589,10 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           {replyingTo && (
             <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 0.75, bgcolor: 'action.hover' }}>
               <Box sx={{ width: 3, alignSelf: 'stretch', bgcolor: 'primary.main', borderRadius: 1 }} />
-              <Typography variant="bodyMedium" noWrap sx={{ flex: 1 }}>Ответ на: {replyingTo.content}</Typography>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography noWrap sx={{ fontSize: 12.5, fontWeight: 600, color: 'primary.main' }}>Ответ: {senderName(replyingTo.sender_id)}</Typography>
+                <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>{messageSnippet(replyingTo)}</Typography>
+              </Box>
               <IconButton size="small" onClick={() => setReplyingTo(null)}><CloseRoundedIcon fontSize="small" /></IconButton>
             </Stack>
           )}
@@ -534,7 +651,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
 
       {isDirect && (
         <ProfileViewDialog
-          open={profileOpen} onClose={() => setProfileOpen(false)} profile={otherProfile}
+          open={profileOpen} onClose={() => setProfileOpen(false)} profile={otherProfile} myId={myId}
           onBlock={handleBlock} blocked={isBlocked}
         />
       )}
@@ -545,10 +662,54 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
         />
       )}
       {isChannel && commentsPost && (
-        <CommentsDialog
-          open onClose={() => setCommentsPost(null)} post={commentsPost} myId={myId} membersById={membersById}
-          canModerate={isStaff} commentsEnabled={meta.comments_enabled !== false}
+        <CommentsPanel
+          open onClose={() => setCommentsPost(null)} title="Комментарии" myId={myId} membersById={membersById}
+          canModerate={isStaff} enabled={meta.comments_enabled !== false}
+          load={async () => {
+            const { data } = await supabase.from('post_comments').select('id, user_id, content, created_at, reply_to_id')
+              .eq('post_id', commentsPost.id).order('created_at', { ascending: true });
+            return data || [];
+          }}
+          subscribe={(onChange) => {
+            const ch = supabase.channel(`comments:${commentsPost.id}`)
+              .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments', filter: `post_id=eq.${commentsPost.id}` }, onChange)
+              .subscribe();
+            return () => supabase.removeChannel(ch);
+          }}
+          add={(text, replyTo) => supabase.rpc('add_post_comment', { p_post: commentsPost.id, p_content: text, p_reply_to: replyTo })}
+          remove={(id) => supabase.rpc('delete_post_comment', { p_comment: id })}
         />
+      )}
+
+      {isDirect && otherProfile?.id && (
+        <>
+          <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+            <MenuItem onClick={() => { setMenuAnchor(null); setProfileOpen(true); }}>
+              <ListItemIcon><PersonRoundedIcon fontSize="small" /></ListItemIcon>
+              <ListItemText>Профиль</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={handleBlock} sx={{ color: 'error.main' }} disabled={isBlocked}>
+              <ListItemIcon><BlockRoundedIcon fontSize="small" color="error" /></ListItemIcon>
+              <ListItemText>{isBlocked ? 'Уже заблокирован' : 'Заблокировать'}</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={() => { setMenuAnchor(null); setConfirmDelete(true); }} sx={{ color: 'error.main' }}>
+              <ListItemIcon><DeleteForeverRoundedIcon fontSize="small" color="error" /></ListItemIcon>
+              <ListItemText>Удалить чат</ListItemText>
+            </MenuItem>
+          </Menu>
+          <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
+            <DialogTitle>Удалить чат?</DialogTitle>
+            <DialogContent>
+              <Typography variant="bodyMedium">
+                Переписка с «{title}» будет удалена у вас и у собеседника без возможности восстановления.
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setConfirmDelete(false)}>Отмена</Button>
+              <Button color="error" onClick={deleteDirectChat}>Удалить у обоих</Button>
+            </DialogActions>
+          </Dialog>
+        </>
       )}
 
       <Snackbar open={!!error} autoHideDuration={6000} onClose={() => setError('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
