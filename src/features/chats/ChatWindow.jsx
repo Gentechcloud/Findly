@@ -35,7 +35,7 @@ import FindlyAvatar from '../../components/common/FindlyAvatar';
 import ProfileViewDialog from '../../components/common/ProfileViewDialog';
 import { IosHeader, IosBackButton } from '../../components/ios/IosKit';
 import MessageBubble from './MessageBubble';
-import VoiceRecorder from './VoiceRecorder';
+import VoiceRecorder, { extForMime } from './VoiceRecorder';
 import CommentsPanel from './CommentsPanel';
 import { VotePill, CommentChip } from '../../components/common/ReactionBar';
 import FEdit from '../fedit/FEdit';
@@ -365,8 +365,8 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     await sendMessage({ ...fields, attachment_url: pub.publicUrl });
   }
 
-  function handleVoiceRecorded(blob, durationSeconds, levels) {
-    return uploadAndSend(`${myId}/${chatId}/${crypto.randomUUID()}.webm`, blob, 'audio/webm', {
+  function handleVoiceRecorded(blob, durationSeconds, levels, mime = 'audio/webm') {
+    return uploadAndSend(`${myId}/${chatId}/${crypto.randomUUID()}.${extForMime(mime)}`, blob, mime, {
       message_type: 'voice', content: '[голосовое сообщение]', duration_seconds: durationSeconds, waveform_levels: levels,
     });
   }
@@ -636,7 +636,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
                 <SendRoundedIcon />
               </IconButton>
             ) : showMic ? (
-              <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} />
+              <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} onError={setError} />
             ) : (
               <IconButton disabled aria-label="Отправить"><SendRoundedIcon /></IconButton>
             )}

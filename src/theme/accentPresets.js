@@ -2,7 +2,7 @@
 // Светлые/тёмные оттенки для плашек считаются автоматически в ThemeProvider.
 export const accentPresets = [
   { name: 'Синий (iOS)', primary: '#007AFF' },
-  { name: 'Индиго (Findly)', primary: '#4A46E0' },
+  { name: 'Индиго (Findly)', primary: '#4355B9' },
   { name: 'Небо', primary: '#32ADE6' },
   { name: 'Бирюза', primary: '#0B7285' },
   { name: 'Мята', primary: '#0F9D8A' },

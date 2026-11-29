@@ -371,7 +371,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
         )}
 
         <Fade in key={nav} timeout={280}>
-          <Box sx={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0, maxWidth: '100%', overflowX: 'hidden', overflowY: nav === 0 ? 'visible' : 'auto' }}>
+          <Box sx={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0, maxWidth: '100%', ...(nav === 0 ? {} : { overflowX: 'hidden', overflowY: 'auto' }) }}>
             {nav === 0 && (
               <>
                 {(isDesktop || !activeChat) && (
@@ -388,10 +388,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 )}
               </>
             )}
-            {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11 }}>{friendsEl}</Box>}
-            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11 }}>{settingsEl}</Box>}
+            {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{friendsEl}</Box>}
+            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
             {nav === 3 && (
-              <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
+              <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
                 {profileEl}
               </Box>
             )}
@@ -399,27 +399,26 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
         </Fade>
 
         {!isDesktop && !hideBottomNav && (
-          <Box sx={{ position: 'relative', px: 2, pb: 'calc(env(safe-area-inset-bottom, 0px) + 12px)', pt: 0.5 }}>
-            <Paper
-              elevation={0}
+          // M3 Navigation bar: плоская панель, у активного пункта — «таблетка» под значком
+          <Paper
+            elevation={0} square
+            sx={{ bgcolor: (t) => t.m3.surface2, pb: 'env(safe-area-inset-bottom, 0px)', borderTop: '1px solid', borderColor: 'divider', flexShrink: 0 }}
+          >
+            <BottomNavigation
+              value={nav} onChange={(e, v) => setNav(v)} showLabels
               sx={{
-                borderRadius: 999, border: '1px solid', borderColor: 'divider',
-                bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(30,28,40,0.75)' : 'rgba(255,255,255,0.75)'),
-                backdropFilter: 'blur(20px) saturate(180%)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', overflow: 'hidden',
+                height: 72, bgcolor: 'transparent', alignItems: 'flex-start', pt: 1.25,
+                '& .MuiBottomNavigationAction-root': { minWidth: 0, maxWidth: 'none', pt: 0, color: 'text.secondary', gap: 0.5 },
+                '& .MuiBottomNavigationAction-label': { fontSize: 12, fontWeight: 500, opacity: 1, mt: 0.25 },
+                '& .MuiSvgIcon-root': { boxSizing: 'content-box', fontSize: 24, px: '20px', py: '4px', borderRadius: '16px', transition: 'background-color .2s ease' },
+                '& .Mui-selected': { color: 'text.primary' },
+                '& .Mui-selected .MuiBottomNavigationAction-label': { fontWeight: 700 },
+                '& .Mui-selected .MuiSvgIcon-root': { bgcolor: 'primary.container', color: 'primary.onContainer' },
               }}
             >
-              <BottomNavigation
-                value={nav} onChange={(e, v) => setNav(v)} showLabels
-                sx={{
-                  height: 62, bgcolor: 'transparent',
-                  '& .MuiBottomNavigationAction-root': { minWidth: 0, transition: 'transform .25s cubic-bezier(0.34,1.56,0.64,1), color .2s ease' },
-                  '& .Mui-selected': { transform: 'translateY(-2px) scale(1.05)' },
-                }}
-              >
-                {NAV_ITEMS.map((item) => <BottomNavigationAction key={item.label} label={item.label} icon={item.icon} />)}
-              </BottomNavigation>
-            </Paper>
-          </Box>
+              {NAV_ITEMS.map((item) => <BottomNavigationAction key={item.label} label={item.label} icon={item.icon} />)}
+            </BottomNavigation>
+          </Paper>
         )}
       </Box>
 

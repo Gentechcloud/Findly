@@ -121,7 +121,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       MuiFilledInput: {
         styleOverrides: {
           root: {
-            borderRadius: radius.large, backgroundColor: t.surfaceVariant, transition: 'background-color .2s ease',
+            borderRadius: radius.large, backgroundColor: ios ? t.surfaceVariant : t.surface3, transition: 'background-color .2s ease',
             '&:before, &:after': { display: 'none' },
           },
         },
@@ -129,14 +129,14 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       MuiPaper: { styleOverrides: { root: { backgroundImage: 'none', transition: 'box-shadow .2s ease, transform .2s ease' } } },
       MuiCard: { styleOverrides: { root: { borderRadius: radius.extraLarge, ...glassSurface(false) } } },
       MuiChip: { styleOverrides: { root: { borderRadius: 999 } } },
-      MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge, ...glassSurface(true) } } },
+      MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge, ...(glass ? glassSurface(true) : { backgroundColor: t.surface2, boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }) } } },
       MuiPopover: { styleOverrides: { paper: { ...glassSurface(true) } } },
       MuiListItemButton: {
         styleOverrides: {
           root: { borderRadius: radius.large, transition: 'background-color .2s ease, transform .15s ease', '&:active': { transform: 'scale(0.985)' } },
         },
       },
-      MuiMenu: { styleOverrides: { paper: { borderRadius: ios ? 18 : 16, overflow: 'hidden', ...glassSurface(true) } } },
+      MuiMenu: { styleOverrides: { paper: { borderRadius: ios ? 18 : 12, overflow: 'hidden', ...(glass ? glassSurface(true) : { backgroundColor: t.surface2 }) } } },
       ...(ios ? {
         MuiSwitch: {
           styleOverrides: {
@@ -147,7 +147,8 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
           },
         },
       } : {}),
-      MuiAppBar: { styleOverrides: { root: { backgroundColor: t.surface1, color: t.onSurface, boxShadow: 'none' } } },
+      MuiAppBar: { styleOverrides: { root: { backgroundColor: t.surface, color: t.onSurface, boxShadow: 'none' } } },
+      MuiButtonBase: { defaultProps: { disableRipple: false } },
     },
   });
 }

@@ -5,7 +5,7 @@
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#4A46E0" />
+    <meta name="theme-color" content="#4355B9" />
     <meta name="description" content="Findly — кросс-платформенный мессенджер" />
     <title>Findly</title>
     <script>
@@ -14,7 +14,7 @@
         try {
           var a = JSON.parse(localStorage.getItem('findly-appearance') || '{}');
           var dark = a.mode === 'dark' || ((!a.mode || a.mode === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.style.background = dark ? ((a.uiStyle === 'ios') ? '#000000' : '#131318') : '#FFFFFF';
+          document.documentElement.style.background = dark ? ((a.uiStyle === 'ios') ? '#000000' : '#121316') : '#FFFFFF';
         } catch (e) {}
       })();
     </script>

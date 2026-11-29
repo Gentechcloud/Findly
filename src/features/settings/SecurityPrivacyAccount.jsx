@@ -31,6 +31,8 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   const [profileVis, setProfileVis] = useState(profile?.profile_visibility || 'all');
   const [lastSeenVis, setLastSeenVis] = useState(profile?.last_seen_visibility || 'all');
   const [isPublic, setIsPublic] = useState(profile?.is_public === true);
+  const [publicErr, setPublicErr] = useState('');
+  const publicMissing = !!profile && !('is_public' in profile); // база ещё не обновлена
   const [avatarHint, setAvatarHint] = useState(false);
   const [blocked, setBlocked] = useState([]);
   const [loadingBlocked, setLoadingBlocked] = useState(true);
@@ -72,9 +74,16 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   }
 
   async function togglePublic(value) {
+    setPublicErr('');
     setIsPublic(value);
     const { error } = await supabase.from('profiles').update({ is_public: value }).eq('id', myId);
-    if (error) { setIsPublic(!value); return; }
+    if (error) {
+      setIsPublic(!value);
+      setPublicErr(/is_public|column|schema/i.test(error.message)
+        ? 'В базе нет поля «Публичность». Запустите весь supabase-setup.sql в Supabase → SQL Editor → Run и обновите страницу.'
+        : error.message);
+      return;
+    }
     onProfileRefresh?.();
   }
 
@@ -130,6 +139,11 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
             </Box>
             <Switch checked={isPublic} onChange={(e) => togglePublic(e.target.checked)} slotProps={{ input: { 'aria-label': 'Публичность' } }} />
           </Stack>
+          {(publicErr || publicMissing) && (
+            <Alert severity="warning" sx={{ mt: 1.5, borderRadius: 3 }} onClose={publicErr ? () => setPublicErr('') : undefined}>
+              {publicErr || 'База данных ещё не обновлена до этой версии: запустите весь supabase-setup.sql в Supabase → SQL Editor → Run.'}
+            </Alert>
+          )}
           {isPublic && (
             <Typography variant="bodySmall" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
               Что видно в вашем профиле, по-прежнему определяют настройки ниже («Содержимое моего профиля видят»).

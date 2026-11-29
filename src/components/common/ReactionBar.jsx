@@ -65,7 +65,7 @@ export function CommentChip({ count = 0, onClick, size = 'md' }) {
       })}
     >
       <ModeCommentOutlinedIcon />
-      {count > 0 && <Typography component="span" sx={{ fontSize: size === 'lg' ? 13.5 : 12.5, fontWeight: 600, color: 'inherit', fontVariantNumeric: 'tabular-nums' }}>{count}</Typography>}
+      <Typography component="span" sx={{ fontSize: size === 'lg' ? 13.5 : 12.5, fontWeight: 600, color: 'inherit', fontVariantNumeric: 'tabular-nums' }}>{count}</Typography>
     </ButtonBase>
   );
 }
