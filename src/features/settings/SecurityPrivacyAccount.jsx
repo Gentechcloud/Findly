@@ -16,6 +16,7 @@ import {
   CircularProgress,
   Snackbar,
   Divider,
+  Switch,
 } from '@mui/material';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
@@ -29,6 +30,7 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   const [avatarVis, setAvatarVis] = useState(profile?.avatar_visibility || 'all');
   const [profileVis, setProfileVis] = useState(profile?.profile_visibility || 'all');
   const [lastSeenVis, setLastSeenVis] = useState(profile?.last_seen_visibility || 'all');
+  const [isPublic, setIsPublic] = useState(profile?.is_public === true);
   const [avatarHint, setAvatarHint] = useState(false);
   const [blocked, setBlocked] = useState([]);
   const [loadingBlocked, setLoadingBlocked] = useState(true);
@@ -69,6 +71,13 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
     onProfileRefresh?.();
   }
 
+  async function togglePublic(value) {
+    setIsPublic(value);
+    const { error } = await supabase.from('profiles').update({ is_public: value }).eq('id', myId);
+    if (error) { setIsPublic(!value); return; }
+    onProfileRefresh?.();
+  }
+
   function handleAvatarVisChange(value) {
     setAvatarVis(value);
     saveSecurity({ avatar_visibility: value });
@@ -106,8 +115,29 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   }
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 560, mx: 'auto' }}>
+    <Stack spacing={3} sx={{ width: '100%', maxWidth: 560, mx: 'auto', minWidth: 0 }}>
       {show('privacy') && (<>
+      <Card variant="outlined">
+        <CardContent>
+          <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography variant="titleMedium">Публичность</Typography>
+              <Typography variant="bodyMedium" color="text.secondary" sx={{ mt: 0.25 }}>
+                {isPublic
+                  ? 'Вас можно найти во вкладке «Друзья → Люди». Там же вы видите других публичных людей.'
+                  : 'Выключено: вас находят только по точному @нику через Findline.'}
+              </Typography>
+            </Box>
+            <Switch checked={isPublic} onChange={(e) => togglePublic(e.target.checked)} slotProps={{ input: { 'aria-label': 'Публичность' } }} />
+          </Stack>
+          {isPublic && (
+            <Typography variant="bodySmall" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              Что видно в вашем профиле, по-прежнему определяют настройки ниже («Содержимое моего профиля видят»).
+            </Typography>
+          )}
+        </CardContent>
+      </Card>
+
       <Card variant="outlined">
         <CardContent>
           <Typography variant="titleMedium" gutterBottom>Безопасность — что мне могут присылать</Typography>

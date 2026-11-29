@@ -54,8 +54,14 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
   }
 
   const radius = ios
-    ? { small: 8, medium: 10, large: 12, extraLarge: 14 }
+    ? { small: 10, medium: 14, large: 18, extraLarge: 24 }
     : { small: 8, medium: 12, large: 16, extraLarge: 28 };
+  const glass = ios ? base.glass : null;
+  const glassSurface = (strong) => (glass ? {
+    backgroundColor: strong ? glass.strong : glass.card,
+    backdropFilter: glass.blur, WebkitBackdropFilter: glass.blur,
+    border: `1px solid ${glass.border}`, boxShadow: glass.shadow,
+  } : {});
   const fontBody = ios ? IOS_FONT : typeScale.fontBody;
   const fontDisplay = ios ? IOS_FONT : typeScale.fontDisplay;
 
@@ -82,6 +88,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       groupedBg: t.groupedBg || t.background,
       groupedItem: t.groupedItem || t.surface1,
       bubbleIn,
+      glass,
       bubbleInText: t.onSurface,
       bubbleOut,
       bubbleOutText: t.onPrimary,
@@ -104,7 +111,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       MuiButton: {
         styleOverrides: {
           root: {
-            borderRadius: ios ? 12 : 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
+            borderRadius: 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
             transition: 'transform .15s cubic-bezier(0.34,1.56,0.64,1), box-shadow .2s ease, background-color .2s ease',
             '&:active': { transform: 'scale(0.96)' },
           },
@@ -120,15 +127,26 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
         },
       },
       MuiPaper: { styleOverrides: { root: { backgroundImage: 'none', transition: 'box-shadow .2s ease, transform .2s ease' } } },
-      MuiCard: { styleOverrides: { root: { borderRadius: radius.extraLarge } } },
+      MuiCard: { styleOverrides: { root: { borderRadius: radius.extraLarge, ...glassSurface(false) } } },
       MuiChip: { styleOverrides: { root: { borderRadius: 999 } } },
-      MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge } } },
+      MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge, ...glassSurface(true) } } },
+      MuiPopover: { styleOverrides: { paper: { ...glassSurface(true) } } },
       MuiListItemButton: {
         styleOverrides: {
           root: { borderRadius: radius.large, transition: 'background-color .2s ease, transform .15s ease', '&:active': { transform: 'scale(0.985)' } },
         },
       },
-      MuiMenu: { styleOverrides: { paper: { borderRadius: ios ? 14 : 16, overflow: 'hidden' } } },
+      MuiMenu: { styleOverrides: { paper: { borderRadius: ios ? 18 : 16, overflow: 'hidden', ...glassSurface(true) } } },
+      ...(ios ? {
+        MuiSwitch: {
+          styleOverrides: {
+            root: { width: 51, height: 31, padding: 0 },
+            switchBase: { padding: 2, '&.Mui-checked': { transform: 'translateX(20px)', color: '#fff', '& + .MuiSwitch-track': { backgroundColor: t.success, opacity: 1 } } },
+            thumb: { width: 27, height: 27, boxShadow: '0 2px 5px rgba(0,0,0,0.28)' },
+            track: { borderRadius: 16, backgroundColor: 'rgba(120,120,128,0.32)', opacity: 1 },
+          },
+        },
+      } : {}),
       MuiAppBar: { styleOverrides: { root: { backgroundColor: t.surface1, color: t.onSurface, boxShadow: 'none' } } },
     },
   });

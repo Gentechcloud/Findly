@@ -4,6 +4,8 @@ import {
 } from '@mui/material';
 import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
+import AutoFixHighRoundedIcon from '@mui/icons-material/AutoFixHighRounded';
+import FEdit from '../fedit/FEdit';
 import { supabase } from '../../lib/supabaseClient';
 import Stack from '../../components/common/Stack';
 import { useBackHandler } from '../../native';
@@ -11,20 +13,12 @@ import { useBackHandler } from '../../native';
 const MAX_VIDEO_SECONDS = 30;
 const MAX_BYTES = 50 * 1024 * 1024;
 
-function readVideoDuration(url) {
-  return new Promise((resolve, reject) => {
-    const v = document.createElement('video');
-    v.preload = 'metadata';
-    v.onloadedmetadata = () => resolve(v.duration);
-    v.onerror = () => reject(new Error('Не удалось прочитать видео'));
-    v.src = url;
-  });
-}
-
 // Публикация фото или видео (до 30 секунд) на свою страницу
 export default function PublishPostDialog({ open, onClose, myId, onPublished }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const [file, setFile] = useState(null);
+  const [source, setSource] = useState(null);     // исходный файл, из которого делали правки в fEdit
+  const [editing, setEditing] = useState(null);   // файл, открытый в fEdit
   const [preview, setPreview] = useState(null);
   const [kind, setKind] = useState(null);       // 'image' | 'video'
   const [duration, setDuration] = useState(null);
@@ -37,33 +31,28 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
 
   useEffect(() => {
     if (!open) return;
-    setFile(null); setPreview(null); setKind(null); setDuration(null); setCaption(''); setError(''); setBusy(false);
+    setFile(null); setSource(null); setEditing(null); setPreview(null); setKind(null); setDuration(null); setCaption(''); setError(''); setBusy(false);
   }, [open]);
 
-  async function pick(e) {
+  // Выбранный файл сразу открывается в fEdit: там можно кадрировать, добавить текст, замазать данные и обрезать видео.
+  function pick(e) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     setError('');
-    const isVideo = f.type.startsWith('video/');
-    const isImage = f.type.startsWith('image/');
-    if (!isVideo && !isImage) { setError('Можно публиковать только фото или видео.'); return; }
+    if (!f.type.startsWith('video/') && !f.type.startsWith('image/')) { setError('Можно публиковать только фото или видео.'); return; }
     if (f.size > MAX_BYTES) { setError('Файл больше 50 МБ — на бесплатном тарифе Supabase это максимум.'); return; }
-    const url = URL.createObjectURL(f);
-    if (isVideo) {
-      try {
-        const d = await readVideoDuration(url);
-        if (d > MAX_VIDEO_SECONDS + 0.5) {
-          URL.revokeObjectURL(url);
-          setError(`Видео длиннее ${MAX_VIDEO_SECONDS} секунд (у вас ${Math.round(d)} с). Обрежьте его и попробуйте снова.`);
-          return;
-        }
-        setDuration(Math.max(1, Math.round(d)));
-      } catch (err) { URL.revokeObjectURL(url); setError(err.message); return; }
-    } else {
-      setDuration(null);
-    }
-    setFile(f); setPreview(url); setKind(isVideo ? 'video' : 'image');
+    setSource(f);
+    setEditing(f);
+  }
+
+  function onEdited(result) {
+    setEditing(null);
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(result.file);
+    setPreview(URL.createObjectURL(result.file));
+    setKind(result.kind);
+    setDuration(result.kind === 'video' ? Math.min(MAX_VIDEO_SECONDS, result.duration) : null);
   }
 
   async function publish() {
@@ -105,7 +94,7 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
           ) : (
             <Box sx={{ border: '2px dashed', borderColor: 'divider', borderRadius: '14px', p: 3, textAlign: 'center' }}>
               <Typography variant="bodyMedium" color="text.secondary" sx={{ mb: 1.5 }}>
-                Выберите фото или видео (до {MAX_VIDEO_SECONDS} секунд)
+                Выберите фото или видео (в итоге до {MAX_VIDEO_SECONDS} секунд). Перед публикацией откроется редактор fEdit.
               </Typography>
               <Stack direction="row" spacing={1} justifyContent="center">
                 <Button variant="outlined" startIcon={<PhotoLibraryRoundedIcon />} onClick={() => galleryRef.current?.click()}>Из галереи</Button>
@@ -117,7 +106,10 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
           <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={pick} />
 
           {preview && (
-            <Button size="small" onClick={() => galleryRef.current?.click()} sx={{ alignSelf: 'flex-start' }}>Выбрать другой файл</Button>
+            <Stack direction="row" spacing={1}>
+              <Button size="small" startIcon={<AutoFixHighRoundedIcon />} onClick={() => setEditing(source || file)}>Редактировать в fEdit</Button>
+              <Button size="small" onClick={() => galleryRef.current?.click()}>Выбрать другой файл</Button>
+            </Stack>
           )}
           <TextField label="Подпись (необязательно)" value={caption} onChange={(e) => setCaption(e.target.value)} multiline maxRows={4} fullWidth />
           <Typography variant="bodySmall" color="text.secondary">
@@ -129,6 +121,10 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
         <Button onClick={onClose} disabled={busy}>Отмена</Button>
         <Button variant="contained" onClick={publish} disabled={!file || busy}>{busy ? 'Публикуем...' : 'Опубликовать'}</Button>
       </DialogActions>
+      <FEdit
+        open={!!editing} file={editing} doneLabel="Готово" maxVideoSeconds={MAX_VIDEO_SECONDS} maxBytes={MAX_BYTES}
+        onCancel={() => { setEditing(null); if (!file) setSource(null); }} onDone={onEdited}
+      />
     </Dialog>
   );
 }

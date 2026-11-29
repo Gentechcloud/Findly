@@ -42,7 +42,7 @@ import { IosHeader, IosSearchField, IosTabBar } from './components/ios/IosKit';
 import Findline from './features/chats/Findline';
 import ChatList from './features/chats/ChatList';
 import ChatWindow from './features/chats/ChatWindow';
-import FriendsList from './features/friends/FriendsList';
+import FriendsHub from './features/friends/FriendsHub';
 import MailCenter from './features/friends/MailCenter';
 import CreateChatDialog from './features/groups/CreateChatDialog';
 import ActivationCodeDialog from './features/admin/ActivationCodeDialog';
@@ -228,7 +228,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     />
   );
   const friendsEl = (
-    <FriendsList myId={myId} onOpenChat={openChat} refreshKey={friendsRefresh} ios={iosMobile} onError={setSnackbar} />
+    <FriendsHub
+      myId={myId} profile={profile} onProfileRefresh={onProfileRefresh} onOpenChat={openChat} refreshKey={friendsRefresh}
+      ios={iosMobile} onError={setSnackbar} onFriendsChanged={friendsChanged}
+    />
   );
   const profileEl = (
     <ProfileTab profile={profile} username={username} onLogout={onLogout} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
@@ -287,7 +290,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   if (iosMobile) {
     const chatOpen = nav === 0 && !!activeChat;
     return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh', bgcolor: 'background.default' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh', minWidth: 0, bgcolor: 'background.default', background: (t) => t.m3.glass?.backdrop, backgroundAttachment: 'fixed' }}>
         {chatOpen ? chatWindowEl : (
           <>
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -368,7 +371,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
         )}
 
         <Fade in key={nav} timeout={280}>
-          <Box sx={{ flex: 1, display: 'flex', minHeight: 0, overflowY: nav === 0 ? 'visible' : 'auto' }}>
+          <Box sx={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0, maxWidth: '100%', overflowX: 'hidden', overflowY: nav === 0 ? 'visible' : 'auto' }}>
             {nav === 0 && (
               <>
                 {(isDesktop || !activeChat) && (
@@ -385,10 +388,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 )}
               </>
             )}
-            {nav === 1 && <Box sx={{ flex: 1, p: { xs: 2, md: 4 }, pb: isDesktop ? 4 : 10 }}>{friendsEl}</Box>}
-            {nav === 2 && <Box sx={{ flex: 1, p: { xs: 2, md: 4 }, pb: isDesktop ? 4 : 10 }}>{settingsEl}</Box>}
+            {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11 }}>{friendsEl}</Box>}
+            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11 }}>{settingsEl}</Box>}
             {nav === 3 && (
-              <Box sx={{ flex: 1, p: { xs: 2, md: 4 }, pb: isDesktop ? 4 : 10, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
+              <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 11, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
                 {profileEl}
               </Box>
             )}

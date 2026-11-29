@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import {
-  Dialog, Box, Typography, IconButton, ButtonBase, Button, DialogTitle, DialogContent, DialogActions, useMediaQuery, Alert, Tooltip,
+  Dialog, Box, Typography, IconButton, Button, DialogTitle, DialogContent, DialogActions, useMediaQuery, Alert, Tooltip,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
-import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -14,6 +11,7 @@ import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import VideoMessagePlayer from '../chats/VideoMessagePlayer';
 import CommentsPanel from '../chats/CommentsPanel';
+import { VotePill, CommentChip } from '../../components/common/ReactionBar';
 import Stack from '../../components/common/Stack';
 import { useBackHandler } from '../../native';
 
@@ -46,11 +44,6 @@ export default function PostViewer({ open, posts, index, onIndex, onClose, owner
     onChanged?.();
     if (posts.length <= 1) onClose(); else onIndex(Math.max(0, index - 1));
   }
-
-  const pill = (active) => ({
-    display: 'flex', alignItems: 'center', gap: 0.6, px: 1.4, py: 0.6, borderRadius: 999,
-    border: '1px solid', borderColor: active ? 'transparent' : 'divider', bgcolor: active ? 'action.selected' : 'transparent',
-  });
 
   return (
     <>
@@ -92,28 +85,13 @@ export default function PostViewer({ open, posts, index, onIndex, onClose, owner
 
           <Box sx={{ p: 2 }}>
             {error && <Alert severity="error" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setError('')}>{error}</Alert>}
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-              <Tooltip title={isOwn ? 'Нельзя оценивать свои публикации' : ''}>
-                <span>
-                  <ButtonBase onClick={() => react(1)} disabled={isOwn} aria-label="Нравится" sx={pill(post.my_value === 1)}>
-                    <ArrowUpwardRoundedIcon sx={{ fontSize: 22, color: 'success.main' }} />
-                    <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{post.up_count}</Typography>
-                  </ButtonBase>
-                </span>
-              </Tooltip>
-              <Tooltip title={isOwn ? 'Нельзя оценивать свои публикации' : ''}>
-                <span>
-                  <ButtonBase onClick={() => react(-1)} disabled={isOwn} aria-label="Не нравится" sx={pill(post.my_value === -1)}>
-                    <ArrowDownwardRoundedIcon sx={{ fontSize: 22, color: 'error.main' }} />
-                    <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{post.down_count}</Typography>
-                  </ButtonBase>
-                </span>
-              </Tooltip>
+            <Stack direction="row" alignItems="center" spacing={1}>
+              <VotePill
+                size="lg" up={post.up_count} down={post.down_count} mine={post.my_value}
+                onReact={react} disabled={isOwn} disabledHint={isOwn ? 'Нельзя оценивать свои публикации' : ''}
+              />
               <Box sx={{ flex: 1 }} />
-              <ButtonBase onClick={() => setCommentsOpen(true)} aria-label="Комментарии" sx={{ ...pill(false), color: 'primary.main' }}>
-                <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 20 }} />
-                <Typography sx={{ fontSize: 14 }}>{post.comment_count > 0 ? `Комментарии · ${post.comment_count}` : 'Комментировать'}</Typography>
-              </ButtonBase>
+              <CommentChip size="lg" count={Number(post.comment_count) || 0} onClick={() => setCommentsOpen(true)} />
             </Stack>
             {post.caption && <Typography sx={{ mt: 1.5, fontSize: 15, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{post.caption}</Typography>}
           </Box>

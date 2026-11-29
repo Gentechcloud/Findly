@@ -29,9 +29,6 @@ import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
-import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
@@ -40,6 +37,8 @@ import { IosHeader, IosBackButton } from '../../components/ios/IosKit';
 import MessageBubble from './MessageBubble';
 import VoiceRecorder from './VoiceRecorder';
 import CommentsPanel from './CommentsPanel';
+import { VotePill, CommentChip } from '../../components/common/ReactionBar';
+import FEdit from '../fedit/FEdit';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import { formatLastSeen, isOnline, messageSnippet } from '../../lib/format';
 import GroupInfoPanel from '../groups/GroupInfoPanel';
@@ -47,7 +46,7 @@ import { saveText } from '../../native';
 
 import Stack from '../../components/common/Stack';
 const RANK = { owner: 4, admin: 3, moderator: 2, member: 1 };
-const barBg = (t) => (t.palette.mode === 'dark' ? 'rgba(28,28,30,0.82)' : 'rgba(249,249,249,0.86)');
+const barBg = (t) => t.m3.glass?.bar || (t.palette.mode === 'dark' ? 'rgba(28,28,30,0.82)' : 'rgba(249,249,249,0.86)');
 
 function attachmentTypeFor(file) {
   if (file.type.startsWith('image/')) return 'image';
@@ -88,27 +87,11 @@ function Banner({ children }) {
 
 // Реакции и комментарии под публикацией канала
 function PostFooter({ up, down, mine, onReact, commentsEnabled, commentCount, onOpenComments }) {
-  const pill = (active) => ({
-    display: 'flex', alignItems: 'center', gap: 0.5, px: 1.1, py: 0.35, borderRadius: 999,
-    border: '1px solid', borderColor: active ? 'transparent' : 'divider', bgcolor: active ? 'action.selected' : 'transparent',
-  });
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-      <ButtonBase onClick={() => onReact(1)} sx={pill(mine === 1)} aria-label="Нравится">
-        <ArrowUpwardRoundedIcon sx={{ fontSize: 19, color: 'success.main' }} />
-        <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{up}</Typography>
-      </ButtonBase>
-      <ButtonBase onClick={() => onReact(-1)} sx={pill(mine === -1)} aria-label="Не нравится">
-        <ArrowDownwardRoundedIcon sx={{ fontSize: 19, color: 'error.main' }} />
-        <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{down}</Typography>
-      </ButtonBase>
+    <Stack direction="row" alignItems="center" spacing={1}>
+      <VotePill up={up} down={down} mine={mine} onReact={onReact} />
       <Box sx={{ flex: 1 }} />
-      {commentsEnabled && (
-        <ButtonBase onClick={onOpenComments} sx={{ ...pill(false), color: 'primary.main' }}>
-          <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 17 }} />
-          <Typography sx={{ fontSize: 13 }}>{commentCount > 0 ? `Комментарии · ${commentCount}` : 'Комментировать'}</Typography>
-        </ButtonBase>
-      )}
+      {commentsEnabled && <CommentChip count={commentCount} onClick={onOpenComments} />}
     </Stack>
   );
 }
@@ -129,6 +112,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [draft, setDraft] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [editingFile, setEditingFile] = useState(null); // фото/видео, открытое в fEdit перед отправкой
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const [isBlocked, setIsBlocked] = useState(false);
@@ -395,6 +379,12 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       setError('Пока лимит — 50 МБ на бесплатном тарифе Supabase. После перехода на платный/свой сервер лимит можно увеличить до 1 ГБ.');
       return;
     }
+    // Фото и видео сначала открываются в fEdit (кадр, текст, скрыть данные, обрезка видео)
+    if (file.type.startsWith('image/') || file.type.startsWith('video/')) { setEditingFile(file); return; }
+    return sendFile(file);
+  }
+
+  function sendFile(file) {
     return uploadAndSend(`${myId}/${chatId}/${crypto.randomUUID()}-${file.name}`, file, file.type, {
       message_type: attachmentTypeFor(file), content: `[файл] ${file.name}`, attachment_name: file.name, attachment_size: file.size,
     });
@@ -585,7 +575,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       )}
 
       {composerState === 'ok' && (
-        <Box sx={{ borderTop: '0.5px solid', borderColor: 'divider', bgcolor: ios ? barBg : 'transparent', backdropFilter: ios ? 'blur(20px)' : undefined }}>
+        <Box sx={{ borderTop: '0.5px solid', borderColor: 'divider', bgcolor: ios ? barBg : 'transparent', backdropFilter: ios ? 'blur(30px) saturate(190%)' : undefined, WebkitBackdropFilter: ios ? 'blur(30px) saturate(190%)' : undefined }}>
           {replyingTo && (
             <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 0.75, bgcolor: 'action.hover' }}>
               <Box sx={{ width: 3, alignSelf: 'stretch', bgcolor: 'primary.main', borderRadius: 1 }} />
@@ -605,6 +595,11 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             sx={{ px: 1, pt: 0.75, pb: !isDesktop ? 'calc(env(safe-area-inset-bottom, 0px) + 8px)' : 1 }}
           >
             <input ref={fileInputRef} type="file" hidden onChange={handleFilePicked} />
+            <FEdit
+              open={!!editingFile} file={editingFile} doneLabel="Отправить"
+              onCancel={() => setEditingFile(null)}
+              onDone={(r) => { setEditingFile(null); sendFile(r.file); }}
+            />
             {!recording && showAttach && (
               <Tooltip title="Прикрепить фото, видео или файл">
                 <span>

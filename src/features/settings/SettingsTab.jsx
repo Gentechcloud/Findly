@@ -16,7 +16,7 @@ import Stack from '../../components/common/Stack';
 // Настройки для ПК и Material-версии: всё на одной странице
 export default function SettingsTab({ onLogout, myId, profile, email, onProfileRefresh, onOpenSearch, isAdmin, onOpenCode, onOpenAdmin }) {
   return (
-    <Stack spacing={3} sx={{ maxWidth: 560, mx: 'auto' }}>
+    <Stack spacing={3} sx={{ width: '100%', maxWidth: 560, mx: 'auto', minWidth: 0 }}>
       <Typography variant="headlineSmall">Настройки</Typography>
 
       <Card variant="outlined" sx={{ cursor: 'pointer' }} onClick={onOpenSearch}>

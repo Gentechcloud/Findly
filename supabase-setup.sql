@@ -1883,4 +1883,166 @@ begin
   end loop;
 end $$;
 
+-- ============================================================
+-- ОБНОВЛЕНИЕ 1.2.1: «Публичность», вкладка «Люди», рассылка и добавление в чаты от админа
+-- ============================================================
+
+-- ---------- Публичность аккаунта (по умолчанию выключена) ----------
+alter table public.profiles add column if not exists is_public boolean not null default false;
+create index if not exists profiles_public_idx on public.profiles (created_at desc) where is_public;
+
+-- Список людей с включённой публичностью. Смотреть его может только тот, кто сам включил публичность.
+-- Отдаёт статус отношений, чтобы клиент сразу показал «Добавить / Запрос отправлен / В друзьях».
+drop function if exists public.list_public_people(text, integer, integer);
+create or replace function public.list_public_people(p_search text default null, p_limit integer default 40, p_offset integer default 0)
+returns table (id uuid, username text, first_name text, last_name text, avatar_url text, bio text, is_verified boolean,
+               relationship text, can_view boolean, total_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null or not public.can_use_app(me) then raise exception 'Недостаточно прав'; end if;
+  if not coalesce((select pr.is_public from public.profiles pr where pr.id = me), false) then
+    raise exception 'Включите «Публичность» в настройках приватности, чтобы смотреть других людей';
+  end if;
+  return query
+    select p.id, p.username, p.first_name, p.last_name,
+           case when p.avatar_visibility = 'none' then null
+                when p.avatar_visibility = 'friends' and rel.status is distinct from 'accepted' then null
+                else p.avatar_url end,
+           p.bio, p.is_verified,
+           case when rel.status = 'accepted' then 'friends'
+                when rel.status = 'pending' and rel.from_user = me then 'pending_outgoing'
+                when rel.status = 'pending' then 'pending_incoming'
+                else 'none' end,
+           public.can_view_profile(p.id),
+           count(*) over ()
+    from public.profiles p
+    left join lateral (
+      select f.status, f.from_user from public.friend_requests f
+      where (f.from_user = me and f.to_user = p.id) or (f.from_user = p.id and f.to_user = me)
+      order by (f.status = 'accepted') desc, f.created_at desc limit 1
+    ) rel on true
+    where p.is_public and p.id <> me and p.onboarding_completed
+      and public.can_use_app(p.id)
+      and not exists (select 1 from public.blocked_users b
+                      where (b.blocker_id = me and b.blocked_id = p.id) or (b.blocker_id = p.id and b.blocked_id = me))
+      and (coalesce(p_search, '') = ''
+           or p.username ilike '%' || p_search || '%'
+           or (coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) ilike '%' || p_search || '%')
+    order by p.created_at desc
+    limit greatest(1, least(p_limit, 100)) offset greatest(0, p_offset);
+end;
+$$;
+grant execute on function public.list_public_people(text, integer, integer) to authenticated;
+
+-- ---------- Админ: писать без заявок в друзья и добавлять в чаты ----------
+-- Личный чат «админ ↔ пользователь» (создаётся без дружбы). Только для внутреннего использования.
+create or replace function public.admin__ensure_direct(p_admin uuid, p_user uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare existing uuid; new_chat uuid;
+begin
+  select cp1.chat_id into existing
+  from public.chat_participants cp1
+  join public.chat_participants cp2 on cp1.chat_id = cp2.chat_id
+  join public.chats c on c.id = cp1.chat_id
+  where cp1.user_id = p_admin and cp2.user_id = p_user and c.type = 'direct'
+  limit 1;
+  if existing is not null then return existing; end if;
+  insert into public.chats (type, created_by) values ('direct', p_admin) returning id into new_chat;
+  insert into public.chat_participants (chat_id, user_id) values (new_chat, p_admin), (new_chat, p_user);
+  return new_chat;
+end;
+$$;
+revoke execute on function public.admin__ensure_direct(uuid, uuid) from public, anon, authenticated;
+
+-- Написать одному аккаунту. Возвращает id личного чата.
+create or replace function public.admin_send_message(p_user uuid, p_text text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); chat uuid; body text := trim(coalesce(p_text, ''));
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if body = '' then raise exception 'Введите текст сообщения'; end if;
+  if length(body) > 4000 then raise exception 'Сообщение слишком длинное (максимум 4000 символов)'; end if;
+  if p_user = me then raise exception 'Нельзя написать самому себе'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'Аккаунт не найден'; end if;
+  chat := public.admin__ensure_direct(me, p_user);
+  insert into public.messages (chat_id, sender_id, content, message_type) values (chat, me, body, 'text');
+  perform public.log_admin_action(me, 'admin_message', p_user, null);
+  return chat;
+end;
+$$;
+grant execute on function public.admin_send_message(uuid, text) to authenticated;
+
+-- Написать всем аккаунтам (кроме себя). Заблокированные собеседником пропускаются. Возвращает (отправлено, пропущено).
+create or replace function public.admin_broadcast(p_text text)
+returns table (sent integer, skipped integer) language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); body text := trim(coalesce(p_text, '')); u record; chat uuid; ok integer := 0; bad integer := 0;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if body = '' then raise exception 'Введите текст сообщения'; end if;
+  if length(body) > 4000 then raise exception 'Сообщение слишком длинное (максимум 4000 символов)'; end if;
+  for u in select id from public.profiles where id <> me and onboarding_completed loop
+    begin
+      chat := public.admin__ensure_direct(me, u.id);
+      insert into public.messages (chat_id, sender_id, content, message_type) values (chat, me, body, 'text');
+      ok := ok + 1;
+    exception when others then
+      bad := bad + 1;
+    end;
+  end loop;
+  perform public.log_admin_action(me, 'broadcast', null, ok || ' получателей');
+  return query select ok, bad;
+end;
+$$;
+grant execute on function public.admin_broadcast(text) to authenticated;
+
+-- Группы и каналы для выбора (админ не обязан быть их участником)
+create or replace function public.admin_list_chats(p_search text default null, p_limit integer default 50)
+returns table (chat_id uuid, chat_type text, title text, avatar_url text, members_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select c.id, c.type, c.title, c.avatar_url, (select count(*) from public.chat_participants x where x.chat_id = c.id)
+    from public.chats c
+    where c.type in ('group', 'channel')
+      and (coalesce(p_search, '') = '' or c.title ilike '%' || p_search || '%')
+    order by c.created_at desc
+    limit greatest(1, least(p_limit, 200));
+end;
+$$;
+grant execute on function public.admin_list_chats(text, integer) to authenticated;
+
+-- Добавить аккаунты в группу/канал без приглашений. p_all = true — добавить всех. Возвращает (добавлено, пропущено).
+create or replace function public.admin_add_to_chat(p_chat uuid, p_users uuid[] default null, p_all boolean default false)
+returns table (added integer, skipped integer) language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); c record; u record; ok integer := 0; bad integer := 0;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  select id, type, title into c from public.chats where id = p_chat;
+  if c.id is null or c.type not in ('group', 'channel') then raise exception 'Выберите группу или канал'; end if;
+  if not p_all and coalesce(array_length(p_users, 1), 0) = 0 then raise exception 'Выберите аккаунты'; end if;
+
+  for u in
+    select p.id from public.profiles p
+    where p.onboarding_completed
+      and (p_all or p.id = any (p_users))
+  loop
+    if exists (select 1 from public.chat_participants where chat_id = p_chat and user_id = u.id)
+       or exists (select 1 from public.chat_bans where chat_id = p_chat and user_id = u.id) then
+      bad := bad + 1;
+    else
+      insert into public.chat_participants (chat_id, user_id, role) values (p_chat, u.id, 'member') on conflict do nothing;
+      insert into public.notifications (user_id, kind, body)
+        values (u.id, 'chat_added', 'Вас добавили в «' || coalesce(c.title, 'чат') || '».');
+      ok := ok + 1;
+    end if;
+  end loop;
+
+  perform public.log_admin_action(me, 'add_to_chat', null, coalesce(c.title, 'чат') || ' · ' || ok || ' добавлено');
+  return query select ok, bad;
+end;
+$$;
+grant execute on function public.admin_add_to_chat(uuid, uuid[], boolean) to authenticated;
+
 notify pgrst, 'reload schema';

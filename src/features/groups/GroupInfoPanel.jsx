@@ -198,7 +198,7 @@ export default function GroupInfoPanel({ open, onClose, chat, members, myId, onC
   const menuActions = menu ? actionsFor(menu.member) : null;
 
   return (
-    <Dialog open={open} onClose={onClose} fullScreen={!isDesktop} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { height: isDesktop ? '88vh' : '100%', bgcolor: (t) => t.m3.groupedBg } } }}>
+    <Dialog open={open} onClose={onClose} fullScreen={!isDesktop} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { height: isDesktop ? '88vh' : '100%', bgcolor: (t) => (t.m3.glass ? t.m3.glass.strong : t.m3.groupedBg) } } }}>
       <Stack direction="row" alignItems="center" sx={{ px: 2, pt: 'calc(env(safe-area-inset-top, 0px) + 8px)', pb: 1, bgcolor: 'background.paper', borderBottom: '0.5px solid', borderColor: 'divider' }}>
         <Typography variant="titleMedium" sx={{ flex: 1 }}>{isChannel ? 'Информация о канале' : 'Информация о группе'}</Typography>
         <IconButton onClick={onClose}><CloseRoundedIcon /></IconButton>

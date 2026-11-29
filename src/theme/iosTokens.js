@@ -46,9 +46,20 @@ export const iosLight = {
   online: '#34C759',
 
   // «Сгруппированные» списки (настройки): серый фон страницы + белые плитки
-  groupedBg: '#F2F2F7',
-  groupedItem: '#FFFFFF',
-  bubbleIn: '#FFFFFF',
+  // iOS 27: матовое стекло. Страница прозрачная — под ней цветной «подсвеченный» фон, который размывается панелями.
+  groupedBg: 'transparent',
+  groupedItem: 'rgba(255,255,255,0.66)',
+  bubbleIn: 'rgba(255,255,255,0.78)',
+  glass: {
+    bar: 'rgba(255,255,255,0.58)',
+    card: 'rgba(255,255,255,0.62)',
+    strong: 'rgba(250,250,254,0.86)',
+    border: 'rgba(255,255,255,0.7)',
+    hairline: 'rgba(60,60,67,0.14)',
+    shadow: '0 8px 30px rgba(40,50,110,0.12)',
+    blur: 'blur(30px) saturate(190%)',
+    backdrop: 'radial-gradient(820px 520px at 8% -8%, rgba(10,132,255,0.26), transparent 62%), radial-gradient(700px 520px at 105% 6%, rgba(191,90,242,0.18), transparent 62%), radial-gradient(820px 620px at 50% 112%, rgba(52,199,89,0.16), transparent 62%), #EDF0F8',
+  },
 };
 
 export const iosDark = {
@@ -95,7 +106,17 @@ export const iosDark = {
   success: '#30D158',
   online: '#30D158',
 
-  groupedBg: '#000000',
-  groupedItem: '#1C1C1E',
-  bubbleIn: '#2C2C2E',
+  groupedBg: 'transparent',
+  groupedItem: 'rgba(46,46,52,0.55)',
+  bubbleIn: 'rgba(72,72,80,0.6)',
+  glass: {
+    bar: 'rgba(30,30,36,0.55)',
+    card: 'rgba(48,48,56,0.5)',
+    strong: 'rgba(28,28,34,0.88)',
+    border: 'rgba(255,255,255,0.13)',
+    hairline: 'rgba(255,255,255,0.12)',
+    shadow: '0 10px 34px rgba(0,0,0,0.5)',
+    blur: 'blur(30px) saturate(190%)',
+    backdrop: 'radial-gradient(820px 520px at 8% -8%, rgba(10,132,255,0.30), transparent 62%), radial-gradient(700px 520px at 105% 6%, rgba(191,90,242,0.22), transparent 62%), radial-gradient(820px 620px at 50% 112%, rgba(48,209,88,0.14), transparent 62%), #07080D',
+  },
 };

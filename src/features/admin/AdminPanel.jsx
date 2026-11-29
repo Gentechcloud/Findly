@@ -15,6 +15,7 @@ import VerifiedBadge from '../../components/common/VerifiedBadge';
 import Stack from '../../components/common/Stack';
 import { useBackHandler } from '../../native';
 import { formatLastSeen } from '../../lib/format';
+import AdminBroadcast from './AdminBroadcast';
 
 const BAN_OPTIONS = [
   { minutes: 30, label: '30 минут' }, { minutes: 60, label: '1 час' }, { minutes: 1440, label: '24 часа' },
@@ -34,6 +35,9 @@ function auditText(e) {
     case 'ban': return `${a} заблокировал(а) ${t} (${e.details || ''})`;
     case 'unban': return `${a} снял(а) блокировку: ${t}`;
     case 'delete_user': return `${a} удалил(а) аккаунт ${e.details || ''}`;
+    case 'broadcast': return `${a} написал(а) всем аккаунтам (${e.details || ''})`;
+    case 'admin_message': return `${a} написал(а) аккаунту ${t}`;
+    case 'add_to_chat': return `${a} добавил(а) аккаунты в чат: ${e.details || ''}`;
     default: return `${a}: ${e.action}`;
   }
 }
@@ -51,6 +55,7 @@ function UserDetail({ user, onClose, onChanged }) {
   const [typed, setTyped] = useState('');
   const [verified, setVerified] = useState(user.is_verified);
   const [bannedUntil, setBannedUntil] = useState(user.banned_until);
+  const [msg, setMsg] = useState('');
   useBackHandler(true, onClose);
 
   useEffect(() => {
@@ -88,6 +93,12 @@ function UserDetail({ user, onClose, onChanged }) {
 
   async function unban() {
     if (await act(() => supabase.rpc('admin_unban_user', { p_user: user.user_id }), 'Блокировка снята (смена пароля владельцем всё равно потребуется)')) setBannedUntil(null);
+  }
+
+  async function sendDirect() {
+    const text = msg.trim();
+    if (!text) return;
+    if (await act(() => supabase.rpc('admin_send_message', { p_user: user.user_id, p_text: text }), 'Сообщение отправлено в личный чат')) setMsg('');
   }
 
   async function removeAccount() {
@@ -133,6 +144,14 @@ function UserDetail({ user, onClose, onChanged }) {
             control={<Switch checked={!!verified} disabled={busy} onChange={(e) => toggleVerified(e.target.checked)} />}
             label="Официальный аккаунт (галочка)"
           />
+        </Box>
+
+        <Box sx={{ borderRadius: '12px', border: '1px solid', borderColor: 'divider', p: 2, mb: 2 }}>
+          <Typography sx={{ fontWeight: 600, mb: 1 }}>Написать этому аккаунту</Typography>
+          <Stack spacing={1}>
+            <TextField size="small" multiline maxRows={5} placeholder="Сообщение (без заявки в друзья)" value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 4000))} />
+            <Button variant="outlined" onClick={sendDirect} disabled={busy || !msg.trim()} sx={{ alignSelf: 'flex-start' }}>Отправить</Button>
+          </Stack>
         </Box>
 
         {!user.is_admin && (
@@ -240,7 +259,7 @@ export default function AdminPanel({ open, onClose }) {
   }, [open, search, load]);
 
   useEffect(() => {
-    if (!open || tab !== 1) return;
+    if (!open || tab !== 2) return;
     supabase.rpc('admin_get_audit', { p_limit: 80 }).then(({ data, error: err }) => {
       if (err) setError(err.message); else setAudit(data || []);
     });
@@ -254,6 +273,7 @@ export default function AdminPanel({ open, onClose }) {
       </Stack>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth" sx={{ borderBottom: '0.5px solid', borderColor: 'divider' }}>
         <Tab label={`Аккаунты${total ? ` · ${total}` : ''}`} />
+        <Tab label="Рассылка" />
         <Tab label="Журнал" />
       </Tabs>
 
@@ -300,7 +320,9 @@ export default function AdminPanel({ open, onClose }) {
           </>
         )}
 
-        {tab === 1 && (
+        {tab === 1 && <AdminBroadcast />}
+
+        {tab === 2 && (
           audit === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
             : audit.length === 0 ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>Пока пусто.</Typography>
               : (

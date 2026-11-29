@@ -20,11 +20,11 @@ import useBubbleSx from '../../theme/useBubble';
 import Stack from '../../components/common/Stack';
 function Block({ title, children }) {
   return (
-    <Box sx={{ mb: 2.5 }}>
+    <Box sx={{ mb: 2.5, minWidth: 0, maxWidth: '100%' }}>
       <Typography sx={{ fontSize: 13, color: 'text.secondary', textTransform: 'uppercase', px: 1, pb: 0.75, letterSpacing: 0.2 }}>
         {title}
       </Typography>
-      <Box sx={{ borderRadius: '12px', bgcolor: (t) => t.m3.groupedItem, p: 2, border: '1px solid', borderColor: 'divider' }}>
+      <Box sx={{ borderRadius: '12px', bgcolor: (t) => t.m3.groupedItem, p: { xs: 1.5, sm: 2 }, border: '1px solid', borderColor: 'divider', minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>
         {children}
       </Box>
     </Box>
@@ -63,7 +63,7 @@ function ModeTile({ label, selected, onClick, bg, bubble, fg }) {
     <ButtonBase
       onClick={onClick}
       sx={{
-        flex: 1, flexDirection: 'column', gap: 0.75, p: 1, borderRadius: '12px',
+        flex: 1, minWidth: 0, flexDirection: 'column', gap: 0.75, p: 1, borderRadius: '12px',
         border: '2px solid', borderColor: selected ? 'primary.main' : 'divider',
       }}
     >
@@ -118,11 +118,11 @@ export default function AppearanceSettings() {
   );
 
   return (
-    <Box>
+    <Box sx={{ minWidth: 0, maxWidth: '100%' }}>
       <ChatPreview />
 
       <Block title="Размер текста">
-        <Stack direction="row" alignItems="center" spacing={2}>
+        <Stack direction="row" alignItems="center" spacing={{ xs: 1.25, sm: 2 }}>
           <Typography sx={{ fontSize: 12 }}>Аа</Typography>
           <Slider value={a.textSize} min={12} max={22} step={1} onChange={(_, v) => a.setTextSize(v)} />
           <Typography sx={{ fontSize: 22 }}>Аа</Typography>
@@ -131,7 +131,7 @@ export default function AppearanceSettings() {
       </Block>
 
       <Block title="Обои чата">
-        <Box sx={{ display: 'flex', gap: 1.25, overflowX: 'auto', pb: 0.5 }}>
+        <Box sx={{ display: 'flex', gap: 1.25, overflowX: 'auto', pb: 0.5, width: '100%', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}>
           {tile('none', theme.palette.background.default, 'Нет')}
           {WALLPAPERS.filter((w) => w.id !== 'none').map((w) => tile(w.id, wallpaperCss(w.id, theme.palette.mode), w.name))}
           {a.customWallpaper && tile('custom', wallpaperCss('custom', theme.palette.mode, a.customWallpaper), 'Своё')}
@@ -146,7 +146,7 @@ export default function AppearanceSettings() {
       </Block>
 
       <Block title="Цветовая тема">
-        <Box sx={{ display: 'flex', gap: 1.25 }}>
+        <Box sx={{ display: 'flex', gap: 1, width: '100%' }}>
           <ModeTile label="Светлая" selected={a.mode === 'light'} onClick={() => a.setMode('light')} bg="#F2F2F7" fg="#FFFFFF" bubble={theme.palette.primary.main} />
           <ModeTile label="Тёмная" selected={a.mode === 'dark'} onClick={() => a.setMode('dark')} bg="#111114" fg="#2C2C2E" bubble={theme.palette.primary.main} />
           <ModeTile label="Как в системе" selected={a.mode === 'system'} onClick={() => a.setMode('system')} bg="linear-gradient(90deg,#F2F2F7 50%,#111114 50%)" fg="#8E8E93" bubble={theme.palette.primary.main} />
@@ -154,7 +154,7 @@ export default function AppearanceSettings() {
       </Block>
 
       <Block title="Акцентный цвет">
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 1.25, justifyItems: 'center' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(34px, 1fr))', gap: 1.25, justifyItems: 'center' }}>
           {accentPresets.map((p) => {
             const selected = currentAccent === p.primary.toLowerCase();
             return (

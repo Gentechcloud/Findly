@@ -26,7 +26,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, bgcolor: (t) => t.m3.groupedBg }}>
         <IosHeader title={titles[page]} left={<IosBackButton label="Настройки" onClick={() => setPage(null)} />} />
-        <Box sx={{ flex: 1, overflowY: 'auto', py: 2, px: 1.5 }}>
+        <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', py: 2, px: 1.5 }}>
           {page === 'appearance' && <AppearanceSettings />}
           {page === 'privacy' && <SecurityPrivacyAccount section="privacy" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
           {page === 'account' && <SecurityPrivacyAccount section="account" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
@@ -38,8 +38,8 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, bgcolor: (t) => t.m3.groupedBg }}>
       <IosHeader title="Настройки" />
-      <Box sx={{ flex: 1, overflowY: 'auto', pt: 2, pb: 3 }}>
-        <Box sx={{ mx: 1.5, mb: 2.5, borderRadius: '12px', overflow: 'hidden', bgcolor: (t) => t.m3.groupedItem }}>
+      <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', pt: 2, pb: 3 }}>
+        <Box sx={{ mx: 1.5, mb: 2.5, borderRadius: '22px', overflow: 'hidden', bgcolor: (t) => t.m3.groupedItem, backdropFilter: (t) => t.m3.glass?.blur, WebkitBackdropFilter: (t) => t.m3.glass?.blur, border: '1px solid', borderColor: (t) => t.m3.glass?.border || 'transparent' }}>
           <ButtonBase onClick={onOpenProfile} sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: 1.75, p: 1.75, textAlign: 'left', borderRadius: 0 }}>
             <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={64} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
