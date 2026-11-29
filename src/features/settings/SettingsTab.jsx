@@ -11,13 +11,28 @@ import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSetting
 import SecurityPrivacyAccount from './SecurityPrivacyAccount';
 import AppearanceSettings from './AppearanceSettings';
 import { BUILD_TAG } from '../../buildInfo';
+import StickersManager from '../stickers/StickersManager';
+import EmojiEmotionsOutlinedIcon from '@mui/icons-material/EmojiEmotionsOutlined';
+import { useState } from 'react';
 
 import Stack from '../../components/common/Stack';
 // Настройки для ПК и Material-версии: всё на одной странице
 export default function SettingsTab({ onLogout, myId, profile, email, onProfileRefresh, onOpenSearch, isAdmin, onOpenCode, onOpenAdmin }) {
+  const [stickersOpen, setStickersOpen] = useState(false);
   return (
     <Stack spacing={3} sx={{ width: '100%', maxWidth: 560, mx: 'auto', minWidth: 0 }}>
       <Typography variant="headlineSmall">Настройки</Typography>
+      <StickersManager open={stickersOpen} onClose={() => setStickersOpen(false)} myId={myId} />
+
+      <Card variant="outlined" sx={{ cursor: 'pointer' }} onClick={() => setStickersOpen(true)}>
+        <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 1.5, '&:last-child': { pb: 2 } }}>
+          <EmojiEmotionsOutlinedIcon color="action" />
+          <Box>
+            <Typography variant="titleMedium">Стикеры</Typography>
+            <Typography variant="bodyMedium" color="text.secondary">Наборы, звуки и ссылки для друзей</Typography>
+          </Box>
+        </CardContent>
+      </Card>
 
       <Card variant="outlined" sx={{ cursor: 'pointer' }} onClick={onOpenSearch}>
         <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 1.5, '&:last-child': { pb: 2 } }}>

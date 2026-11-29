@@ -25,6 +25,9 @@ export default function Waveform({ bars = 28, variant = 'ambient', levels, color
         alignItems: 'center',
         gap: '3px',
         height,
+        minWidth: 0,
+        overflow: 'hidden',
+        justifyContent: levels?.length ? 'flex-end' : 'flex-start',
       }}
       aria-hidden
     >
@@ -33,6 +36,7 @@ export default function Waveform({ bars = 28, variant = 'ambient', levels, color
           key={i}
           sx={{
             width: 3,
+            flexShrink: 0,
             borderRadius: 999,
             backgroundColor: barColor,
             height: `${Math.max(12, h * 100)}%`,

@@ -150,7 +150,7 @@ export default function VoiceRecorder({ onRecorded, onRecordingChange, onError }
         <Typography variant="labelMedium" sx={{ minWidth: 40 }}>
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
         </Typography>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
           <Waveform levels={liveLevels.slice(-32)} height={28} color="error.main" />
         </Box>
         <Tooltip title="Отменить">

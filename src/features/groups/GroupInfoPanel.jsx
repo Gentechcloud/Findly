@@ -40,6 +40,8 @@ import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import useFriends from '../friends/useFriends';
 import { useBackHandler } from '../../native';
+import { buildLink, copyText } from '../../lib/links';
+import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 
 import Stack from '../../components/common/Stack';
 const RANK = { owner: 4, admin: 3, moderator: 2, member: 1 };
@@ -249,12 +251,36 @@ export default function GroupInfoPanel({ open, onClose, chat, members, myId, onC
                 </Box>
               )}
 
+              <FormControlLabel
+                control={<Switch checked={chat.is_public === true} disabled={busy} onChange={(e) => run(rpc('set_chat_public', { p_chat: chat.id, p_public: e.target.checked }))} />}
+                label={isChannel ? 'Публичный канал (вступить можно по ссылке)' : 'Публичная группа (вступить можно по ссылке)'}
+              />
+
               {isChannel && (
                 <FormControlLabel
                   control={<Switch checked={chat.comments_enabled !== false} disabled={busy} onChange={(e) => run(rpc('update_chat_settings', { p_chat: chat.id, p_comments: e.target.checked }))} />}
                   label="Комментарии под публикациями"
                 />
               )}
+            </Stack>
+          </Sec>
+        )}
+
+        {/* Поделиться: только для публичных чатов, доступно всем участникам */}
+        {chat.is_public && chat.share_code && (
+          <Sec title="Поделиться">
+            <Stack spacing={1}>
+              <Button
+                variant="outlined" startIcon={<ShareRoundedIcon />} sx={{ alignSelf: 'flex-start' }}
+                onClick={async () => {
+                  const link = buildLink('join', chat.share_code);
+                  if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ title: chat.title, url: link }); return; } catch { /* отмена */ } }
+                  setInfo((await copyText(link)) ? 'Ссылка скопирована' : 'Не удалось скопировать');
+                }}
+              >
+                Поделиться
+              </Button>
+              <Typography variant="bodySmall" color="text.secondary">Ссылка скопируется. Любой, кто её откроет, сможет вступить.</Typography>
             </Stack>
           </Sec>
         )}

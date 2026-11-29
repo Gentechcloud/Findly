@@ -2045,4 +2045,143 @@ end;
 $$;
 grant execute on function public.admin_add_to_chat(uuid, uuid[], boolean) to authenticated;
 
+
+-- ============================================================
+-- ОБНОВЛЕНИЕ 1.3.0 (этап B): стикеры, публичные чаты и ссылки-приглашения
+-- ============================================================
+
+-- Исправление «permission denied for table profiles» при включении публичности
+grant update (is_public) on public.profiles to authenticated;
+
+-- ---------- Публичные группы/каналы и ссылка ----------
+alter table public.chats add column if not exists is_public boolean not null default false;
+alter table public.chats add column if not exists share_code text;
+update public.chats set share_code = substr(md5(random()::text || id::text || clock_timestamp()::text), 1, 12) where share_code is null;
+alter table public.chats alter column share_code set default substr(md5(random()::text || clock_timestamp()::text), 1, 12);
+create unique index if not exists chats_share_code_idx on public.chats (share_code);
+
+-- Публичность меняют владелец и администраторы чата
+create or replace function public.set_chat_public(p_chat uuid, p_public boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if public.role_rank(public.chat_role(p_chat, me)) < 2 then raise exception 'Недостаточно прав'; end if;
+  if (select type from public.chats where id = p_chat) = 'direct' then raise exception 'Личные чаты нельзя сделать публичными'; end if;
+  update public.chats set is_public = p_public where id = p_chat;
+end;
+$$;
+grant execute on function public.set_chat_public(uuid, boolean) to authenticated;
+
+-- Что за чат по ссылке (до вступления)
+create or replace function public.peek_public_chat(p_code text)
+returns table (chat_id uuid, chat_type text, title text, avatar_url text, description text, members_count bigint, already_member boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Нужно войти'; end if;
+  return query
+    select c.id, c.type, c.title, c.avatar_url, c.description,
+           (select count(*) from public.chat_participants x where x.chat_id = c.id),
+           exists (select 1 from public.chat_participants y where y.chat_id = c.id and y.user_id = me)
+    from public.chats c where c.share_code = p_code and c.is_public and c.type in ('group', 'channel');
+end;
+$$;
+grant execute on function public.peek_public_chat(text) to authenticated;
+
+create or replace function public.join_public_chat(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); c record;
+begin
+  if me is null or not public.can_use_app(me) then raise exception 'Недостаточно прав'; end if;
+  select id, type into c from public.chats where share_code = p_code and is_public and type in ('group', 'channel');
+  if c.id is null then raise exception 'Ссылка недействительна или чат больше не публичный'; end if;
+  if exists (select 1 from public.chat_bans where chat_id = c.id and user_id = me) then raise exception 'Вы заблокированы в этом чате'; end if;
+  insert into public.chat_participants (chat_id, user_id, role) values (c.id, me, 'member') on conflict do nothing;
+  return c.id;
+end;
+$$;
+grant execute on function public.join_public_chat(text) to authenticated;
+
+-- ---------- Стикеры ----------
+create table if not exists public.sticker_packs (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null check (length(trim(title)) between 1 and 40),
+  share_code text not null unique default substr(md5(random()::text || clock_timestamp()::text), 1, 10),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.stickers (
+  id uuid primary key default gen_random_uuid(),
+  pack_id uuid not null references public.sticker_packs (id) on delete cascade,
+  owner_id uuid not null references public.profiles (id) on delete cascade,
+  image_url text not null,
+  media_type text not null default 'image' check (media_type in ('image', 'video')),
+  sound_url text,
+  sound_start real not null default 0,
+  emoji text not null default '🙂',
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists stickers_pack_idx on public.stickers (pack_id, position);
+create table if not exists public.user_sticker_packs (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  pack_id uuid not null references public.sticker_packs (id) on delete cascade,
+  added_at timestamptz not null default now(),
+  primary key (user_id, pack_id)
+);
+
+alter table public.sticker_packs enable row level security;
+alter table public.stickers enable row level security;
+alter table public.user_sticker_packs enable row level security;
+
+drop policy if exists sp_read on public.sticker_packs;
+create policy sp_read on public.sticker_packs for select using (auth.uid() is not null);
+drop policy if exists sp_write on public.sticker_packs;
+create policy sp_write on public.sticker_packs for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+drop policy if exists st_read on public.stickers;
+create policy st_read on public.stickers for select using (auth.uid() is not null);
+drop policy if exists st_write on public.stickers;
+create policy st_write on public.stickers for all using (owner_id = auth.uid())
+  with check (owner_id = auth.uid() and exists (select 1 from public.sticker_packs p where p.id = pack_id and p.owner_id = auth.uid()));
+drop policy if exists usp_own on public.user_sticker_packs;
+create policy usp_own on public.user_sticker_packs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+grant select, insert, update, delete on public.sticker_packs, public.stickers, public.user_sticker_packs to authenticated;
+
+-- Файлы стикеров (до 2 МБ)
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('stickers', 'stickers', true, 2097152)
+on conflict (id) do nothing;
+drop policy if exists stickers_read on storage.objects;
+create policy stickers_read on storage.objects for select using (bucket_id = 'stickers');
+drop policy if exists stickers_insert_own on storage.objects;
+create policy stickers_insert_own on storage.objects for insert
+  with check (bucket_id = 'stickers' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists stickers_delete_own on storage.objects;
+create policy stickers_delete_own on storage.objects for delete
+  using (bucket_id = 'stickers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Добавить чужой набор по ссылке
+create or replace function public.add_sticker_pack(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid;
+begin
+  if me is null then raise exception 'Нужно войти'; end if;
+  select id into pid from public.sticker_packs where share_code = p_code;
+  if pid is null then raise exception 'Набор стикеров не найден'; end if;
+  insert into public.user_sticker_packs (user_id, pack_id) values (me, pid) on conflict do nothing;
+  return pid;
+end;
+$$;
+grant execute on function public.add_sticker_pack(text) to authenticated;
+
+-- Стикер как тип сообщения
+alter table public.messages drop constraint if exists messages_message_type_check;
+alter table public.messages add constraint messages_message_type_check
+  check (message_type in ('text', 'voice', 'image', 'video', 'file', 'sticker'));
+alter table public.messages add column if not exists sticker_id uuid references public.stickers (id) on delete set null;
+alter table public.messages add column if not exists sticker_sound_url text;
+alter table public.messages add column if not exists sticker_sound_start real;
+
+
 notify pgrst, 'reload schema';

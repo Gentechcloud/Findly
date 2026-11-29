@@ -33,6 +33,7 @@ function previewFor(m) {
   if (m.message_type === 'image') return '📷 Фото';
   if (m.message_type === 'video') return '🎬 Видео';
   if (m.message_type === 'file') return '📎 Файл';
+  if (m.message_type === 'sticker') return '🙂 Стикер';
   return m.content;
 }
 

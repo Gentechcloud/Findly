@@ -43,6 +43,7 @@ import Findline from './features/chats/Findline';
 import ChatList from './features/chats/ChatList';
 import ChatWindow from './features/chats/ChatWindow';
 import FriendsHub from './features/friends/FriendsHub';
+import DeepLinkHandler from './features/links/DeepLinkHandler';
 import MailCenter from './features/friends/MailCenter';
 import CreateChatDialog from './features/groups/CreateChatDialog';
 import ActivationCodeDialog from './features/admin/ActivationCodeDialog';
@@ -331,6 +332,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
           </>
         )}
         {dialogs}
+        <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
       </Box>
     );
   }
@@ -423,6 +425,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
       </Box>
 
       {dialogs}
+      <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
     </Box>
   );
 }

@@ -7,6 +7,8 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import StickersManager from '../stickers/StickersManager';
+import EmojiEmotionsRoundedIcon from '@mui/icons-material/EmojiEmotionsRounded';
 import { IosHeader, IosBackButton, IosSection, IosRow } from '../../components/ios/IosKit';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import AppearanceSettings from './AppearanceSettings';
@@ -17,6 +19,7 @@ import { BUILD_TAG } from '../../buildInfo';
 // Настройки в стиле Telegram iOS: список разделов → вложенные экраны
 export default function IosSettings({ profile, username, email, myId, onProfileRefresh, onLogout, onOpenSearch, onOpenProfile, isAdmin, onOpenCode, onOpenAdmin }) {
   const [page, setPage] = useState(null);
+  const [stickersOpen, setStickersOpen] = useState(false);
   useBackHandler(!!page, () => setPage(null));
 
   const titles = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт' };
@@ -56,6 +59,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
 
         <IosSection inset={58}>
           <IosRow icon={<PaletteRoundedIcon />} iconColor="#FF9500" title="Оформление" onClick={() => setPage('appearance')} />
+          <IosRow icon={<EmojiEmotionsRoundedIcon />} iconColor="#FF2D55" title="Стикеры" subtitle="Наборы, звуки, ссылки" onClick={() => setStickersOpen(true)} />
           <IosRow icon={<LockRoundedIcon />} iconColor="#8E8E93" title="Приватность и безопасность" onClick={() => setPage('privacy')} />
           <IosRow icon={<KeyRoundedIcon />} iconColor="#34C759" title="Аккаунт" subtitle="Пароль, ник, почта" onClick={() => setPage('account')} />
         </IosSection>
@@ -68,6 +72,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
         <IosSection>
           <IosRow title="Выйти из аккаунта" danger chevron={false} onClick={onLogout} />
         </IosSection>
+        <StickersManager open={stickersOpen} onClose={() => setStickersOpen(false)} myId={myId} />
 
         <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', opacity: 0.7 }}>
           Findly · сборка {BUILD_TAG}

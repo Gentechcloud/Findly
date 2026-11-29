@@ -7,6 +7,9 @@ import '@fontsource/inter/400.css';
 import './index.css';
 import { AppThemeProvider } from './theme/ThemeProvider';
 import App from './App.jsx';
+import { captureIncomingLink } from './lib/links';
+
+captureIncomingLink(); // ?join=… / ?sticker=… — запоминаем до входа в аккаунт
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

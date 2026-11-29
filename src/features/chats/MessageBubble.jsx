@@ -1,3 +1,4 @@
+import StickerMessage from '../stickers/StickerMessage';
 import { useRef, useState } from 'react';
 import {
   Box,
@@ -77,6 +78,7 @@ function VoicePlayer({ url, duration, levels, mine }) {
 
 // Содержимое сообщения по типу (используется и в пузыре, и в публикации канала)
 export function MessageContent({ message, mine, textSize }) {
+  if (message.message_type === 'sticker') return <StickerMessage message={message} />;
   if (message.message_type === 'voice') {
     return <VoicePlayer url={message.attachment_url} duration={message.duration_seconds || 0} levels={message.waveform_levels} mine={mine} />;
   }
@@ -132,7 +134,10 @@ export default function MessageBubble({
     );
   }
 
-  const containerSx = isPost
+  const isSticker = message.message_type === 'sticker';
+  const containerSx = isSticker
+    ? { ...bubbleSx, bgcolor: 'transparent', backgroundImage: 'none', border: 'none', boxShadow: 'none', backdropFilter: 'none', WebkitBackdropFilter: 'none', p: 0 }
+    : isPost
     ? { ...bubbleSx, borderRadius: `${Math.min(bubbleSx.borderTopLeftRadius, 22)}px`, p: 1.5 }
     : { ...bubbleSx, px: 1.75, py: 1 };
 

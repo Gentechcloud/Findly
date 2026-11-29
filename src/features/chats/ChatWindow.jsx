@@ -39,6 +39,12 @@ import VoiceRecorder, { extForMime } from './VoiceRecorder';
 import CommentsPanel from './CommentsPanel';
 import { VotePill, CommentChip } from '../../components/common/ReactionBar';
 import FEdit from '../fedit/FEdit';
+import AttachSheet from './AttachSheet';
+import MediaTray from './MediaTray';
+import StickerPicker from '../stickers/StickerPicker';
+import StickersManager from '../stickers/StickersManager';
+import { useStickerPacks } from '../stickers/stickerLib';
+import EmojiEmotionsOutlinedIcon from '@mui/icons-material/EmojiEmotionsOutlined';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import { formatLastSeen, isOnline, messageSnippet } from '../../lib/format';
 import GroupInfoPanel from '../groups/GroupInfoPanel';
@@ -112,6 +118,14 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [draft, setDraft] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [attachAnchor, setAttachAnchor] = useState(null);
+  const [trayFiles, setTrayFiles] = useState(null);
+  const galleryRef = useRef(null);
+  const cameraRef = useRef(null);
+  const [stickerAnchor, setStickerAnchor] = useState(null);
+  const [stickersOpen, setStickersOpen] = useState(false);
+  const [stickersUsed, setStickersUsed] = useState(false);
+  const stickerData = useStickerPacks(myId, stickersUsed);
   const [editingFile, setEditingFile] = useState(null); // фото/видео, открытое в fEdit перед отправкой
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
@@ -148,7 +162,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const reloadMeta = useCallback(async () => {
     if (isDirect) return;
     const { data } = await supabase
-      .from('chats').select('id, type, title, avatar_url, description, slow_mode_seconds, comments_enabled')
+      .from('chats').select('id, type, title, avatar_url, description, slow_mode_seconds, comments_enabled, is_public, share_code')
       .eq('id', chatId).maybeSingle();
     if (data) setMeta((prev) => ({ ...prev, ...data }));
   }, [chatId, isDirect]);
@@ -342,6 +356,9 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       attachment_size: fields.attachment_size || null,
       duration_seconds: fields.duration_seconds || null,
       waveform_levels: fields.waveform_levels || null,
+      sticker_id: fields.sticker_id || null,
+      sticker_sound_url: fields.sticker_sound_url || null,
+      sticker_sound_start: fields.sticker_sound_start ?? null,
       reply_to_id: replyingTo?.id || null,
     });
     if (sendErr) { setError(sendErr.message); if (!isDirect) loadMembers(); }
@@ -371,17 +388,21 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     });
   }
 
-  function handleFilePicked(e) {
-    const file = e.target.files?.[0];
+  // Любой выбор (галерея, камера, файлы): фото и видео — в fEdit (одно) или в лоток (несколько), остальное уходит файлами
+  async function handleFilePicked(e) {
+    const picked = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
-    if (file.size > 50 * 1024 * 1024) {
-      setError('Пока лимит — 50 МБ на бесплатном тарифе Supabase. После перехода на платный/свой сервер лимит можно увеличить до 1 ГБ.');
-      return;
+    if (!picked.length) return;
+    const tooBig = picked.find((f) => f.size > 50 * 1024 * 1024);
+    if (tooBig) {
+      setError('Пока лимит — 50 МБ на файл (бесплатный тариф Supabase). Файл «' + tooBig.name + '» не отправлен.');
     }
-    // Фото и видео сначала открываются в fEdit (кадр, текст, скрыть данные, обрезка видео)
-    if (file.type.startsWith('image/') || file.type.startsWith('video/')) { setEditingFile(file); return; }
-    return sendFile(file);
+    const files = picked.filter((f) => f.size <= 50 * 1024 * 1024);
+    const media = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
+    const other = files.filter((f) => !media.includes(f));
+    if (media.length === 1) setEditingFile(media[0]);
+    else if (media.length > 1) setTrayFiles(media);
+    for (const f of other) await sendFile(f);
   }
 
   function sendFile(file) {
@@ -594,16 +615,47 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             component="form" onSubmit={handleSendText} direction="row" alignItems="flex-end" spacing={0.5}
             sx={{ px: 1, pt: 0.75, pb: !isDesktop ? 'calc(env(safe-area-inset-bottom, 0px) + 8px)' : 1 }}
           >
-            <input ref={fileInputRef} type="file" hidden onChange={handleFilePicked} />
+            <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilePicked} />
+            <input ref={galleryRef} type="file" accept="image/*,video/*" multiple hidden onChange={handleFilePicked} data-testid="gallery-input" />
+            <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={handleFilePicked} />
+            <AttachSheet
+              open={!!attachAnchor} anchorEl={attachAnchor} isDesktop={isDesktop} onClose={() => setAttachAnchor(null)}
+              onGallery={() => galleryRef.current?.click()} onCamera={() => cameraRef.current?.click()} onFiles={() => fileInputRef.current?.click()}
+            />
+            <MediaTray
+              files={trayFiles} onCancel={() => setTrayFiles(null)}
+              onSend={async (list) => { setTrayFiles(null); for (const f of list) await sendFile(f); }}
+            />
+            <StickerPicker
+              open={!!stickerAnchor} anchorEl={stickerAnchor} isDesktop={isDesktop} packs={stickerData.packs} loading={stickerData.loading}
+              onClose={() => setStickerAnchor(null)} onManage={() => setStickersOpen(true)}
+              onPick={(st) => sendMessage({
+                message_type: 'sticker', content: `[стикер] ${st.emoji || ''}`.trim(), attachment_url: st.image_url,
+                sticker_id: st.id, sticker_sound_url: st.sound_url, sticker_sound_start: st.sound_start,
+              })}
+            />
+            <StickersManager open={stickersOpen} onClose={() => { setStickersOpen(false); stickerData.reload(); }} myId={myId} />
             <FEdit
               open={!!editingFile} file={editingFile} doneLabel="Отправить"
               onCancel={() => setEditingFile(null)}
               onDone={(r) => { setEditingFile(null); sendFile(r.file); }}
             />
             {!recording && showAttach && (
+              <Tooltip title="Стикеры">
+                <span>
+                  <IconButton
+                    aria-label="Стикеры" disabled={uploading} sx={{ color: 'text.secondary' }}
+                    onClick={(e) => { setStickersUsed(true); setStickerAnchor(e.currentTarget); }}
+                  >
+                    <EmojiEmotionsOutlinedIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
+            {!recording && showAttach && (
               <Tooltip title="Прикрепить фото, видео или файл">
                 <span>
-                  <IconButton onClick={() => fileInputRef.current?.click()} disabled={uploading} sx={{ color: 'text.secondary' }}>
+                  <IconButton aria-label="Прикрепить" onClick={(e) => setAttachAnchor(e.currentTarget)} disabled={uploading} sx={{ color: 'text.secondary' }}>
                     <AttachFileRoundedIcon />
                   </IconButton>
                 </span>
