@@ -110,7 +110,7 @@ export default function PeopleList({ myId, isPublic, onEnablePublic, onOpenChat,
               <ButtonBase onClick={() => setViewing(p)} sx={{ flex: 1, minWidth: 0, justifyContent: 'flex-start', gap: 1.5, textAlign: 'left', borderRadius: '12px' }} aria-label={`Профиль ${p.username}`}>
                 <FindlyAvatar src={p.avatar_url} name={`${p.first_name || ''} ${p.last_name || ''}`} seed={p.username} size={48} />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography noWrap sx={{ fontSize: 16, fontWeight: 600 }}>{p.first_name} {p.last_name}{p.is_verified && <VerifiedBadge size={14} />}</Typography>
+                  <Typography noWrap sx={{ fontSize: 16, fontWeight: 600 }}>{p.first_name} {p.last_name}{p.is_verified && <VerifiedBadge badge={p.badge} size={14} />}</Typography>
                   <Typography noWrap sx={{ fontSize: 13.5, color: 'text.secondary' }}>@{p.username}{p.bio ? ` · ${p.bio}` : ''}</Typography>
                 </Box>
               </ButtonBase>

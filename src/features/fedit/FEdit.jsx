@@ -109,7 +109,7 @@ export default function FEdit({ open, file, onCancel, onDone, doneLabel = 'Го�
     setMedia(null); setLoadError(''); setError(''); setMode('crop'); setCrop(FULL_CROP); setRatioId('free');
     setOps([]); setSelected(null); setPlaying(false); setMuted(true); setExporting(null); setTime(0);
     loadMedia(file).then((m) => {
-      if (dead) { URL.revokeObjectURL(m.url); return; }
+      if (dead) { m.dispose?.(); URL.revokeObjectURL(m.url); return; }
       loaded = m;
       setMedia(m);
       if (m.kind === 'video') {
@@ -119,7 +119,7 @@ export default function FEdit({ open, file, onCancel, onDone, doneLabel = 'Го�
     }).catch((e) => { if (!dead) setLoadError(e.message); });
     return () => {
       dead = true;
-      if (loaded) { loaded.el.pause?.(); URL.revokeObjectURL(loaded.url); }
+      if (loaded) { loaded.dispose?.(); URL.revokeObjectURL(loaded.url); }
     };
   }, [open, file]); // eslint-disable-line react-hooks/exhaustive-deps
 

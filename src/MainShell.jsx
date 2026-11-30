@@ -44,6 +44,9 @@ import ChatList from './features/chats/ChatList';
 import ChatWindow from './features/chats/ChatWindow';
 import FriendsHub from './features/friends/FriendsHub';
 import DeepLinkHandler from './features/links/DeepLinkHandler';
+import { PlayerBar, PlayerOverlays } from './features/player/PlayerUI';
+import NotificationPrompt from './features/notifications/NotificationPrompt';
+import { useMessageNotifications } from './features/notifications/notify';
 import MailCenter from './features/friends/MailCenter';
 import CreateChatDialog from './features/groups/CreateChatDialog';
 import ActivationCodeDialog from './features/admin/ActivationCodeDialog';
@@ -106,6 +109,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
 
   const [nav, setNav] = useState(0);
+  useMessageNotifications(session.user.id, profile);
   const [activeChat, setActiveChat] = useState(null);
   const [chatListRefresh, setChatListRefresh] = useState(0);
   const [friendsRefresh, setFriendsRefresh] = useState(0);
@@ -173,7 +177,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     let other = null;
     if (participant?.user_id) {
       const { data: prof } = await supabase
-        .from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified, restrict_voice, restrict_media')
+        .from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified, badge, restrict_voice, restrict_media')
         .eq('id', participant.user_id).maybeSingle();
       other = prof;
     }
@@ -292,6 +296,8 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     const chatOpen = nav === 0 && !!activeChat;
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh', minWidth: 0, bgcolor: 'background.default', background: (t) => t.m3.glass?.backdrop, backgroundAttachment: 'fixed' }}>
+        <Box sx={{ pt: 'env(safe-area-inset-top, 0px)', flexShrink: 0 }}><PlayerBar /></Box>
+        <PlayerOverlays />
         {chatOpen ? chatWindowEl : (
           <>
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -333,6 +339,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
         )}
         {dialogs}
         <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
+        <NotificationPrompt myId={myId} profile={profile} />
       </Box>
     );
   }
@@ -345,6 +352,8 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
       {isDesktop && <NavRail value={nav} onChange={setNav} />}
 
       <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <PlayerBar />
+        <PlayerOverlays />
         {!(hideBottomNav) && (
           <AppBar position="static" elevation={0} sx={{ pt: isDesktop ? 0 : 'env(safe-area-inset-top, 0px)' }}>
             <Toolbar sx={{ gap: 1.5 }}>
@@ -426,6 +435,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
       {dialogs}
       <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
+        <NotificationPrompt myId={myId} profile={profile} />
     </Box>
   );
 }

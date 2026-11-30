@@ -10,7 +10,7 @@ export const STICKER_FIELDS = 'id, image_url, media_type, sound_url, sound_start
 export const PACK_SELECT = `id, owner_id, title, share_code, stickers(${STICKER_FIELDS})`;
 const sortPack = (p) => ({ ...p, stickers: [...(p.stickers || [])].sort((a, b) => a.position - b.position) });
 
-// Звук стикера: строго до 3 секунд. Каждый стикер-сообщение звучит один раз за сеанс (force — повтор по тройному тапу).
+// Звук стикера: строго до 5 секунд. Каждый стикер-сообщение звучит один раз за сеанс (force — повтор по тройному тапу).
 const played = new Set();
 let current = null;
 export function playStickerSound({ id, url, start = 0, force = false }) {
@@ -23,7 +23,7 @@ export function playStickerSound({ id, url, start = 0, force = false }) {
   a.preload = 'auto';
   const go = () => { try { a.currentTime = start || 0; } catch { /* метаданные ещё не готовы */ } a.play().catch(() => {}); };
   a.addEventListener('canplay', go, { once: true });
-  setTimeout(() => { try { a.pause(); } catch { /* уже остановлен */ } }, 3000);
+  setTimeout(() => { try { a.pause(); } catch { /* уже остановлен */ } }, 5000);
 }
 
 // Мои наборы (созданные и добавленные)

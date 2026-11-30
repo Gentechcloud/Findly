@@ -16,6 +16,9 @@ import Stack from '../../components/common/Stack';
 import { useBackHandler } from '../../native';
 import { formatLastSeen } from '../../lib/format';
 import AdminBroadcast from './AdminBroadcast';
+import AdminEconomy from './AdminEconomy';
+import AdminSault from './AdminSault';
+import AdminItems from './AdminItems';
 
 const BAN_OPTIONS = [
   { minutes: 30, label: '30 минут' }, { minutes: 60, label: '1 час' }, { minutes: 1440, label: '24 часа' },
@@ -37,6 +40,11 @@ function auditText(e) {
     case 'delete_user': return `${a} удалил(а) аккаунт ${e.details || ''}`;
     case 'broadcast': return `${a} написал(а) всем аккаунтам (${e.details || ''})`;
     case 'admin_message': return `${a} написал(а) аккаунту ${t}`;
+    case 'rating': return `${a} изменил(а) рейтинг ${t}: ${e.details || ''}`;
+    case 'badge': return `${a} сменил(а) значок ${t}: ${e.details || ''}`;
+    case 'grant_sault': return `${a} начислил(а) Sault ${t}: ${e.details || ''}`;
+    case 'debit_sault': return `${a} списал(а) Sault у ${t}: ${e.details || ''}`;
+    case 'create_item': return `${a} создал(а) предмет: ${e.details || ''}`;
     case 'add_to_chat': return `${a} добавил(а) аккаунты в чат: ${e.details || ''}`;
     default: return `${a}: ${e.action}`;
   }
@@ -154,6 +162,8 @@ function UserDetail({ user, onClose, onChanged }) {
           </Stack>
         </Box>
 
+        <AdminEconomy user={user} onChanged={onChanged} />
+
         {!user.is_admin && (
           <Box sx={{ borderRadius: '12px', border: '1px solid', borderColor: 'divider', p: 2, mb: 2 }}>
             <Typography sx={{ fontWeight: 600, mb: 1 }}>Блокировка аккаунта</Typography>
@@ -259,7 +269,7 @@ export default function AdminPanel({ open, onClose }) {
   }, [open, search, load]);
 
   useEffect(() => {
-    if (!open || tab !== 2) return;
+    if (!open || tab !== 4) return;
     supabase.rpc('admin_get_audit', { p_limit: 80 }).then(({ data, error: err }) => {
       if (err) setError(err.message); else setAudit(data || []);
     });
@@ -274,6 +284,8 @@ export default function AdminPanel({ open, onClose }) {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth" sx={{ borderBottom: '0.5px solid', borderColor: 'divider' }}>
         <Tab label={`Аккаунты${total ? ` · ${total}` : ''}`} />
         <Tab label="Рассылка" />
+        <Tab label="Sault" />
+        <Tab label="Предметы" />
         <Tab label="Журнал" />
       </Tabs>
 
@@ -303,7 +315,7 @@ export default function AdminPanel({ open, onClose }) {
                       <FindlyAvatar src={u.avatar_url} name={`${u.first_name || ''} ${u.last_name || ''}`} seed={u.username} size={44} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography noWrap sx={{ fontWeight: 600 }}>
-                          {u.first_name} {u.last_name}{u.is_verified && <VerifiedBadge size={14} />}
+                          {u.first_name} {u.last_name}{u.is_verified && <VerifiedBadge badge={u.badge} size={14} />}
                         </Typography>
                         <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>@{u.username} · {u.email}</Typography>
                       </Box>
@@ -321,8 +333,10 @@ export default function AdminPanel({ open, onClose }) {
         )}
 
         {tab === 1 && <AdminBroadcast />}
+        {tab === 2 && <AdminSault />}
+        {tab === 3 && <AdminItems />}
 
-        {tab === 2 && (
+        {tab === 4 && (
           audit === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
             : audit.length === 0 ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>Пока пусто.</Typography>
               : (

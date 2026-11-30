@@ -1896,7 +1896,7 @@ create index if not exists profiles_public_idx on public.profiles (created_at de
 drop function if exists public.list_public_people(text, integer, integer);
 create or replace function public.list_public_people(p_search text default null, p_limit integer default 40, p_offset integer default 0)
 returns table (id uuid, username text, first_name text, last_name text, avatar_url text, bio text, is_verified boolean,
-               relationship text, can_view boolean, total_count bigint)
+               relationship text, can_view boolean, total_count bigint, badge text)
 language plpgsql stable security definer set search_path = public as $$
 declare me uuid := auth.uid();
 begin
@@ -1915,7 +1915,8 @@ begin
                 when rel.status = 'pending' then 'pending_incoming'
                 else 'none' end,
            public.can_view_profile(p.id),
-           count(*) over ()
+           count(*) over (),
+           p.badge
     from public.profiles p
     left join lateral (
       select f.status, f.from_user from public.friend_requests f
@@ -2182,6 +2183,634 @@ alter table public.messages add constraint messages_message_type_check
 alter table public.messages add column if not exists sticker_id uuid references public.stickers (id) on delete set null;
 alter table public.messages add column if not exists sticker_sound_url text;
 alter table public.messages add column if not exists sticker_sound_start real;
+
+
+
+-- ============================================================
+-- ОБНОВЛЕНИЕ 1.3.0 (этапы C и D): уведомления, ранги, значки, Walt и Sault, торговая площадка
+-- ============================================================
+
+-- ---------- Уведомления ----------
+alter table public.profiles add column if not exists notifications_disabled boolean not null default false;
+grant update (notifications_disabled) on public.profiles to authenticated;
+
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists push_own on public.push_subscriptions;
+create policy push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+-- Почта (колокольчик): можно удалять свои уведомления
+drop policy if exists notifications_delete_own on public.notifications;
+create policy notifications_delete_own on public.notifications for delete using (auth.uid() = user_id);
+grant delete on public.notifications to authenticated;
+
+-- ---------- Рейтинг, ранги и значки ----------
+alter table public.profiles add column if not exists rating_bonus integer not null default 0;
+alter table public.profiles add column if not exists badge text check (badge in ('blue', 'gray', 'green', 'red'));
+update public.profiles set badge = 'blue' where is_verified and badge is null;
+
+-- Рейтинг = 1,5 за публикацию + 10 за лайк − 12 за дизлайк + бонус от администратора
+create or replace function public.get_profile_summary(p_user uuid)
+returns table (can_view boolean, post_count bigint, likes bigint, dislikes bigint, rating numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare ok boolean; pc bigint; lk bigint; dl bigint; bonus integer;
+begin
+  ok := public.can_view_profile(p_user);
+  if not ok then
+    return query select false, 0::bigint, 0::bigint, 0::bigint, 0::numeric;
+    return;
+  end if;
+  select count(*) into pc from public.profile_posts where user_id = p_user;
+  select count(*) filter (where r.value = 1), count(*) filter (where r.value = -1) into lk, dl
+    from public.profile_post_reactions r join public.profile_posts pp on pp.id = r.post_id where pp.user_id = p_user;
+  select coalesce(rating_bonus, 0) into bonus from public.profiles where id = p_user;
+  return query select true, pc, lk, dl, (pc * 1.5 + lk * 10 - dl * 12 + bonus)::numeric;
+end;
+$$;
+grant execute on function public.get_profile_summary(uuid) to authenticated;
+
+create or replace function public.admin_adjust_rating(p_user uuid, p_delta integer)
+returns integer language plpgsql security definer set search_path = public as $$
+declare total integer;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  update public.profiles set rating_bonus = rating_bonus + p_delta where id = p_user returning rating_bonus into total;
+  perform public.log_admin_action(auth.uid(), 'rating', p_user, (case when p_delta >= 0 then '+' else '' end) || p_delta);
+  return total;
+end;
+$$;
+grant execute on function public.admin_adjust_rating(uuid, integer) to authenticated;
+
+-- Значок: blue | gray | green | red (красный крестик — подозрительный аккаунт) | null — снять
+create or replace function public.admin_set_badge(p_user uuid, p_badge text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if p_badge is not null and p_badge not in ('blue', 'gray', 'green', 'red') then raise exception 'Неизвестный значок'; end if;
+  update public.profiles set badge = p_badge, is_verified = (p_badge is not null) where id = p_user;
+  perform public.log_admin_action(auth.uid(), 'badge', p_user, coalesce(p_badge, 'снят'));
+end;
+$$;
+grant execute on function public.admin_set_badge(uuid, text) to authenticated;
+
+drop function if exists public.admin_get_user_stats(uuid);
+create or replace function public.admin_get_user_stats(p_user uuid)
+returns table (badge text, rating_bonus integer, card_number text, balance bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select p.badge, p.rating_bonus, w.card_number, w.balance
+    from public.profiles p left join public.wallets w on w.user_id = p.id where p.id = p_user;
+end;
+$$;
+grant execute on function public.admin_get_user_stats(uuid) to authenticated;
+
+-- ---------- Walt и Sault ----------
+-- Walt — кошелёк (карта с уникальным номером xxxx-xxxx), Sault — валюта. Баланс виден только владельцу.
+alter table public.profiles add column if not exists block_payment_requests boolean not null default false;
+grant update (block_payment_requests) on public.profiles to authenticated;
+
+create table if not exists public.wallets (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  card_number text not null unique check (card_number ~ '^[0-9]{4}-[0-9]{4}$'),
+  color text not null default '#4355B9' check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  balance bigint not null default 0 check (balance >= 0),
+  created_at timestamptz not null default now()
+);
+alter table public.wallets enable row level security;
+drop policy if exists wallets_own on public.wallets;
+create policy wallets_own on public.wallets for select using (user_id = auth.uid());
+grant select on public.wallets to authenticated;
+
+create table if not exists public.sault_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  amount bigint not null,
+  kind text not null,
+  note text,
+  counterparty uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists sault_tx_user_idx on public.sault_transactions (user_id, created_at desc);
+alter table public.sault_transactions enable row level security;
+drop policy if exists sault_tx_own on public.sault_transactions;
+create policy sault_tx_own on public.sault_transactions for select using (user_id = auth.uid());
+grant select on public.sault_transactions to authenticated;
+
+create table if not exists public.payment_requests (
+  id uuid primary key default gen_random_uuid(),
+  from_user uuid not null references public.profiles (id) on delete cascade,
+  to_user uuid not null references public.profiles (id) on delete cascade,
+  amount bigint not null check (amount > 0),
+  note text,
+  status text not null default 'pending' check (status in ('pending', 'paid', 'declined', 'cancelled')),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz
+);
+alter table public.payment_requests enable row level security;
+drop policy if exists payreq_own on public.payment_requests;
+create policy payreq_own on public.payment_requests for select using (from_user = auth.uid() or to_user = auth.uid());
+grant select on public.payment_requests to authenticated;
+
+-- Номер карты: 8 цифр, формат xxxx-xxxx, уникален
+create or replace function public.create_wallet(p_color text)
+returns text language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); digits text; num text;
+begin
+  if me is null then raise exception 'Нужно войти'; end if;
+  if exists (select 1 from public.wallets where user_id = me) then raise exception 'Кошелёк уже создан'; end if;
+  loop
+    digits := lpad(floor(random() * 100000000)::bigint::text, 8, '0');
+    num := substr(digits, 1, 4) || '-' || substr(digits, 5, 4);
+    begin
+      insert into public.wallets (user_id, card_number, color) values (me, num, coalesce(p_color, '#4355B9'));
+      exit;
+    exception when unique_violation then
+      if exists (select 1 from public.wallets where user_id = me) then raise exception 'Кошелёк уже создан'; end if;
+    end;
+  end loop;
+  return num;
+end;
+$$;
+grant execute on function public.create_wallet(text) to authenticated;
+
+create or replace function public.set_wallet_color(p_color text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.wallets set color = p_color where user_id = auth.uid();
+end;
+$$;
+grant execute on function public.set_wallet_color(text) to authenticated;
+
+-- Кому принадлежит карта (для подтверждения перевода): показываем только имя
+create or replace function public.lookup_card(p_card text)
+returns table (display_name text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Нужно войти'; end if;
+  return query
+    select coalesce(nullif(trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), ''), 'Пользователь')
+    from public.wallets w join public.profiles p on p.id = w.user_id
+    where w.card_number = trim(p_card);
+end;
+$$;
+grant execute on function public.lookup_card(text) to authenticated;
+
+-- Внутренняя: изменить баланс кошелька и записать операцию
+create or replace function public.sault__move(p_user uuid, p_amount bigint, p_kind text, p_note text, p_other uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.wallets set balance = balance + p_amount where user_id = p_user;
+  if not found then raise exception 'У пользователя нет кошелька Walt'; end if;
+  insert into public.sault_transactions (user_id, amount, kind, note, counterparty) values (p_user, p_amount, p_kind, p_note, p_other);
+end;
+$$;
+revoke execute on function public.sault__move(uuid, bigint, text, text, uuid) from public, anon, authenticated;
+
+-- Перевод — только по номеру карты, по нику нельзя
+create or replace function public.sault_transfer(p_card text, p_amount bigint, p_note text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); target uuid; my_name text; bal bigint;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'Введите сумму больше нуля'; end if;
+  select balance into bal from public.wallets where user_id = me for update;
+  if bal is null then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  select user_id into target from public.wallets where card_number = trim(p_card);
+  if target is null then raise exception 'Карта с таким номером не найдена'; end if;
+  if target = me then raise exception 'Нельзя переводить самому себе'; end if;
+  if bal < p_amount then raise exception 'Недостаточно Sault'; end if;
+  select username into my_name from public.profiles where id = me;
+  perform public.sault__move(me, -p_amount, 'transfer', p_note, target);
+  perform public.sault__move(target, p_amount, 'transfer', p_note, me);
+  insert into public.notifications (user_id, kind, body) values (target, 'sault', '@' || my_name || ' перевёл(а) вам ' || p_amount || ' Sault');
+end;
+$$;
+grant execute on function public.sault_transfer(text, bigint, text) to authenticated;
+
+-- Счёт (запрос оплаты): получатель увидит его в Mail и сможет оплатить или отказать
+create or replace function public.request_payment(p_card text, p_amount bigint, p_note text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); target uuid; blocked boolean; my_name text; new_id uuid;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'Введите сумму больше нуля'; end if;
+  if not exists (select 1 from public.wallets where user_id = me) then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  select user_id into target from public.wallets where card_number = trim(p_card);
+  if target is null then raise exception 'Карта с таким номером не найдена'; end if;
+  if target = me then raise exception 'Нельзя выставить счёт самому себе'; end if;
+  select block_payment_requests into blocked from public.profiles where id = target;
+  if blocked then raise exception 'Этот пользователь не принимает запросы на оплату'; end if;
+  if (select count(*) from public.payment_requests where from_user = me and to_user = target and status = 'pending') >= 3 then
+    raise exception 'Слишком много неоплаченных счетов этому пользователю';
+  end if;
+  select username into my_name from public.profiles where id = me;
+  insert into public.payment_requests (from_user, to_user, amount, note) values (me, target, p_amount, nullif(trim(coalesce(p_note, '')), '')) returning id into new_id;
+  insert into public.notifications (user_id, kind, body) values (target, 'invoice', '@' || my_name || ' выставил(а) вам счёт на ' || p_amount || ' Sault');
+  return new_id;
+end;
+$$;
+grant execute on function public.request_payment(text, bigint, text) to authenticated;
+
+create or replace function public.my_payment_requests()
+returns table (id uuid, direction text, other_username text, amount bigint, note text, status text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select r.id, case when r.to_user = auth.uid() then 'in' else 'out' end,
+         p.username, r.amount, r.note, r.status, r.created_at
+  from public.payment_requests r
+  join public.profiles p on p.id = case when r.to_user = auth.uid() then r.from_user else r.to_user end
+  where r.to_user = auth.uid() or r.from_user = auth.uid()
+  order by r.created_at desc
+  limit 50
+$$;
+grant execute on function public.my_payment_requests() to authenticated;
+
+create or replace function public.pay_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r record; bal bigint; my_name text;
+begin
+  select * into r from public.payment_requests where id = p_id and to_user = me and status = 'pending' for update;
+  if r.id is null then raise exception 'Счёт недоступен'; end if;
+  select balance into bal from public.wallets where user_id = me for update;
+  if bal is null then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  if bal < r.amount then raise exception 'Недостаточно Sault'; end if;
+  select username into my_name from public.profiles where id = me;
+  perform public.sault__move(me, -r.amount, 'invoice', r.note, r.from_user);
+  perform public.sault__move(r.from_user, r.amount, 'invoice', r.note, me);
+  update public.payment_requests set status = 'paid', responded_at = now() where id = r.id;
+  insert into public.notifications (user_id, kind, body) values (r.from_user, 'sault', '@' || my_name || ' оплатил(а) ваш счёт на ' || r.amount || ' Sault');
+end;
+$$;
+grant execute on function public.pay_request(uuid) to authenticated;
+
+create or replace function public.decline_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r record; my_name text;
+begin
+  select * into r from public.payment_requests where id = p_id and to_user = me and status = 'pending' for update;
+  if r.id is null then raise exception 'Счёт недоступен'; end if;
+  select username into my_name from public.profiles where id = me;
+  update public.payment_requests set status = 'declined', responded_at = now() where id = r.id;
+  insert into public.notifications (user_id, kind, body) values (r.from_user, 'sault', '@' || my_name || ' отклонил(а) ваш счёт на ' || r.amount || ' Sault');
+end;
+$$;
+grant execute on function public.decline_request(uuid) to authenticated;
+
+create or replace function public.cancel_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.payment_requests set status = 'cancelled', responded_at = now() where id = p_id and from_user = auth.uid() and status = 'pending';
+end;
+$$;
+grant execute on function public.cancel_request(uuid) to authenticated;
+
+-- Администрация: выдача Sault (создателю тоже нужно на что-то жить), контроль всех операций, списание при скаме
+create or replace function public.admin_grant_sault(p_user uuid, p_amount bigint)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare total bigint;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Введите сумму больше нуля'; end if;
+  perform public.sault__move(p_user, p_amount, 'admin_grant', 'Начисление от администрации', null);
+  perform public.log_admin_action(auth.uid(), 'grant_sault', p_user, p_amount || ' Sault');
+  select balance into total from public.wallets where user_id = p_user;
+  return total;
+end;
+$$;
+grant execute on function public.admin_grant_sault(uuid, bigint) to authenticated;
+
+-- Списание (скам): снимает не больше, чем есть на балансе. Красную метку ставят отдельно (admin_set_badge)
+create or replace function public.admin_debit_sault(p_user uuid, p_amount bigint, p_reason text default null)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare bal bigint; taken bigint;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Введите сумму больше нуля'; end if;
+  select balance into bal from public.wallets where user_id = p_user for update;
+  if bal is null then raise exception 'У пользователя нет кошелька Walt'; end if;
+  taken := least(bal, p_amount);
+  if taken > 0 then perform public.sault__move(p_user, -taken, 'admin_debit', coalesce(nullif(trim(p_reason), ''), 'Списание администрацией'), null); end if;
+  perform public.log_admin_action(auth.uid(), 'debit_sault', p_user, taken || ' Sault · ' || coalesce(p_reason, ''));
+  return taken;
+end;
+$$;
+grant execute on function public.admin_debit_sault(uuid, bigint, text) to authenticated;
+
+-- Все операции (исходящие, оплаты, начисления) для контроля
+create or replace function public.admin_list_sault_tx(p_search text default null, p_limit integer default 60, p_offset integer default 0)
+returns table (id uuid, username text, counterparty_username text, amount bigint, kind text, note text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  return query
+    select t.id, p.username, c.username, t.amount, t.kind, t.note, t.created_at
+    from public.sault_transactions t
+    join public.profiles p on p.id = t.user_id
+    left join public.profiles c on c.id = t.counterparty
+    where (t.amount < 0 or t.kind = 'admin_grant')
+      and (coalesce(p_search, '') = '' or p.username ilike '%' || p_search || '%' or c.username ilike '%' || p_search || '%')
+    order by t.created_at desc
+    limit greatest(1, least(p_limit, 200)) offset greatest(0, p_offset);
+end;
+$$;
+grant execute on function public.admin_list_sault_tx(text, integer, integer) to authenticated;
+
+-- ---------- Предметы (коллекционные картинки) ----------
+create table if not exists public.items (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) between 1 and 60),
+  image_url text not null,
+  rarity text not null check (rarity in ('rare', 'epic', 'legendary')),
+  edition_size integer not null check (edition_size > 0),
+  minted integer not null default 0,
+  official_price bigint check (official_price is null or official_price >= 0),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.item_copies (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.items (id) on delete cascade,
+  serial integer not null,
+  owner_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (item_id, serial)
+);
+create index if not exists item_copies_owner_idx on public.item_copies (owner_id);
+create table if not exists public.market_listings (
+  id uuid primary key default gen_random_uuid(),
+  copy_id uuid not null unique references public.item_copies (id) on delete cascade,
+  seller_id uuid not null references public.profiles (id) on delete cascade,
+  price bigint not null check (price > 0),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.trade_offers (
+  id uuid primary key default gen_random_uuid(),
+  from_user uuid not null references public.profiles (id) on delete cascade,
+  to_user uuid not null references public.profiles (id) on delete cascade,
+  give_copies uuid[] not null default '{}',
+  give_sault bigint not null default 0 check (give_sault >= 0),
+  want_copies uuid[] not null default '{}',
+  want_sault bigint not null default 0 check (want_sault >= 0),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'cancelled')),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz
+);
+alter table public.items enable row level security;
+alter table public.item_copies enable row level security;
+alter table public.market_listings enable row level security;
+alter table public.trade_offers enable row level security;
+drop policy if exists items_read on public.items;
+create policy items_read on public.items for select using (auth.uid() is not null);
+drop policy if exists copies_read on public.item_copies;
+create policy copies_read on public.item_copies for select using (auth.uid() is not null);
+drop policy if exists listings_read on public.market_listings;
+create policy listings_read on public.market_listings for select using (auth.uid() is not null);
+drop policy if exists trades_read on public.trade_offers;
+create policy trades_read on public.trade_offers for select using (from_user = auth.uid() or to_user = auth.uid());
+grant select on public.items, public.item_copies, public.market_listings, public.trade_offers to authenticated;
+
+-- Картинки предметов загружает только администратор
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('items', 'items', true, 3145728)
+on conflict (id) do nothing;
+drop policy if exists items_bucket_read on storage.objects;
+create policy items_bucket_read on storage.objects for select using (bucket_id = 'items');
+drop policy if exists items_bucket_admin_insert on storage.objects;
+create policy items_bucket_admin_insert on storage.objects for insert with check (bucket_id = 'items' and public.is_admin());
+
+create or replace function public.admin_create_item(p_name text, p_image_url text, p_rarity text, p_edition integer, p_price bigint)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare new_id uuid;
+begin
+  if not public.is_admin() then raise exception 'Недостаточно прав'; end if;
+  insert into public.items (name, image_url, rarity, edition_size, official_price, created_by)
+  values (trim(p_name), p_image_url, p_rarity, p_edition, p_price, auth.uid()) returning id into new_id;
+  perform public.log_admin_action(auth.uid(), 'create_item', null, trim(p_name) || ' · тираж ' || p_edition);
+  return new_id;
+end;
+$$;
+grant execute on function public.admin_create_item(text, text, text, integer, bigint) to authenticated;
+
+-- Официальная покупка у администрации (Sault сгорают)
+create or replace function public.buy_official(p_item uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); it record; bal bigint; copy_id uuid;
+begin
+  select * into it from public.items where id = p_item for update;
+  if it.id is null or it.official_price is null then raise exception 'Предмет не продаётся в магазине'; end if;
+  if it.minted >= it.edition_size then raise exception 'Тираж закончился'; end if;
+  select balance into bal from public.wallets where user_id = me for update;
+  if bal is null then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  if bal < it.official_price then raise exception 'Недостаточно Sault'; end if;
+  update public.items set minted = minted + 1 where id = it.id;
+  insert into public.item_copies (item_id, serial, owner_id) values (it.id, it.minted + 1, me) returning id into copy_id;
+  if it.official_price > 0 then perform public.sault__move(me, -it.official_price, 'shop_buy', it.name, null); end if;
+  return copy_id;
+end;
+$$;
+grant execute on function public.buy_official(uuid) to authenticated;
+
+create or replace function public.list_copy(p_copy uuid, p_price bigint)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); new_id uuid;
+begin
+  if p_price is null or p_price <= 0 then raise exception 'Укажите цену больше нуля'; end if;
+  if not exists (select 1 from public.wallets where user_id = me) then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  if not exists (select 1 from public.item_copies where id = p_copy and owner_id = me) then raise exception 'Это не ваш предмет'; end if;
+  if exists (select 1 from public.market_listings where copy_id = p_copy) then raise exception 'Предмет уже выставлен'; end if;
+  insert into public.market_listings (copy_id, seller_id, price) values (p_copy, me, p_price) returning id into new_id;
+  return new_id;
+end;
+$$;
+grant execute on function public.list_copy(uuid, bigint) to authenticated;
+
+create or replace function public.cancel_listing(p_listing uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.market_listings where id = p_listing and seller_id = auth.uid();
+end;
+$$;
+grant execute on function public.cancel_listing(uuid) to authenticated;
+
+create or replace function public.buy_listing(p_listing uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); l record; bal bigint; nm text; buyer_name text;
+begin
+  select * into l from public.market_listings where id = p_listing for update;
+  if l.id is null then raise exception 'Лот уже продан или снят'; end if;
+  if l.seller_id = me then raise exception 'Это ваш лот'; end if;
+  select balance into bal from public.wallets where user_id = me for update;
+  if bal is null then raise exception 'Сначала откройте кошелёк Walt'; end if;
+  select username into buyer_name from public.profiles where id = me;
+  if bal < l.price then raise exception 'Недостаточно Sault'; end if;
+  select i.name into nm from public.item_copies c join public.items i on i.id = c.item_id where c.id = l.copy_id;
+  perform public.sault__move(me, -l.price, 'market_buy', nm, l.seller_id);
+  perform public.sault__move(l.seller_id, l.price, 'market_sale', nm, me);
+  update public.item_copies set owner_id = me where id = l.copy_id;
+  delete from public.market_listings where id = l.id;
+  insert into public.notifications (user_id, kind, body) values (l.seller_id, 'market', '@' || buyer_name || ' купил(а) «' || nm || '» за ' || l.price || ' Sault');
+end;
+$$;
+grant execute on function public.buy_listing(uuid) to authenticated;
+
+create or replace function public.market_search(p_search text default null, p_rarity text default null, p_sort text default 'new', p_limit integer default 40, p_offset integer default 0)
+returns table (listing_id uuid, price bigint, copy_id uuid, serial integer, item_id uuid, name text, image_url text, rarity text,
+               edition_size integer, seller_id uuid, seller_username text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Нужно войти'; end if;
+  return query
+    select l.id, l.price, c.id, c.serial, i.id, i.name, i.image_url, i.rarity, i.edition_size, l.seller_id, p.username
+    from public.market_listings l
+    join public.item_copies c on c.id = l.copy_id
+    join public.items i on i.id = c.item_id
+    join public.profiles p on p.id = l.seller_id
+    where (coalesce(p_search, '') = '' or i.name ilike '%' || p_search || '%' or p.username ilike '%' || p_search || '%')
+      and (coalesce(p_rarity, '') = '' or i.rarity = p_rarity)
+    order by
+      case when p_sort = 'price_asc' then l.price end asc,
+      case when p_sort = 'price_desc' then l.price end desc,
+      case when p_sort = 'rarity' then (case i.rarity when 'legendary' then 3 when 'epic' then 2 else 1 end) end desc,
+      l.created_at desc
+    limit greatest(1, least(p_limit, 100)) offset greatest(0, p_offset);
+end;
+$$;
+grant execute on function public.market_search(text, text, text, integer, integer) to authenticated;
+
+-- Мои предметы (+ выставлены ли на продажу)
+create or replace function public.my_inventory()
+returns table (copy_id uuid, serial integer, item_id uuid, name text, image_url text, rarity text, edition_size integer, listing_id uuid, listing_price bigint)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.serial, i.id, i.name, i.image_url, i.rarity, i.edition_size, l.id, l.price
+  from public.item_copies c
+  join public.items i on i.id = c.item_id
+  left join public.market_listings l on l.copy_id = c.id
+  where c.owner_id = auth.uid()
+  order by c.created_at desc
+$$;
+grant execute on function public.my_inventory() to authenticated;
+
+-- Карточки предметов по id копий (для обменов) вместе с владельцем
+create or replace function public.copies_info(p_ids uuid[])
+returns table (copy_id uuid, serial integer, name text, image_url text, rarity text, edition_size integer, owner_id uuid)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.serial, i.name, i.image_url, i.rarity, i.edition_size, c.owner_id
+  from public.item_copies c join public.items i on i.id = c.item_id
+  where c.id = any (p_ids)
+$$;
+grant execute on function public.copies_info(uuid[]) to authenticated;
+
+-- Предметы любого пользователя (для составления обмена)
+create or replace function public.user_inventory(p_username text)
+returns table (copy_id uuid, serial integer, name text, image_url text, rarity text, edition_size integer, listed boolean)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.serial, i.name, i.image_url, i.rarity, i.edition_size, exists (select 1 from public.market_listings l where l.copy_id = c.id)
+  from public.item_copies c
+  join public.items i on i.id = c.item_id
+  join public.profiles p on p.id = c.owner_id
+  where lower(p.username) = lower(trim(both '@' from p_username))
+  order by c.created_at desc
+$$;
+grant execute on function public.user_inventory(text) to authenticated;
+
+-- ---------- Обмены (предмет за предмет и/или за Sault) ----------
+create or replace function public.create_trade(p_to_username text, p_give uuid[], p_give_sault bigint, p_want uuid[], p_want_sault bigint)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); target uuid; my_name text; new_id uuid; cid uuid;
+begin
+  select id into target from public.profiles where lower(username) = lower(trim(both '@' from p_to_username));
+  if target is null then raise exception 'Пользователь не найден'; end if;
+  if target = me then raise exception 'Нельзя меняться с самим собой'; end if;
+  if coalesce(array_length(p_give, 1), 0) + coalesce(array_length(p_want, 1), 0) + coalesce(p_give_sault, 0) + coalesce(p_want_sault, 0) = 0 then
+    raise exception 'Пустое предложение';
+  end if;
+  foreach cid in array coalesce(p_give, '{}') loop
+    if not exists (select 1 from public.item_copies where id = cid and owner_id = me) then raise exception 'Вы предлагаете не свой предмет'; end if;
+    if exists (select 1 from public.market_listings where copy_id = cid) then raise exception 'Снимите предмет с продажи, чтобы обменять его'; end if;
+  end loop;
+  foreach cid in array coalesce(p_want, '{}') loop
+    if not exists (select 1 from public.item_copies where id = cid and owner_id = target) then raise exception 'Этого предмета нет у собеседника'; end if;
+  end loop;
+  select username into my_name from public.profiles where id = me;
+  insert into public.trade_offers (from_user, to_user, give_copies, give_sault, want_copies, want_sault)
+  values (me, target, coalesce(p_give, '{}'), coalesce(p_give_sault, 0), coalesce(p_want, '{}'), coalesce(p_want_sault, 0)) returning id into new_id;
+  insert into public.notifications (user_id, kind, body) values (target, 'trade', '@' || my_name || ' предлагает вам обмен');
+  return new_id;
+end;
+$$;
+grant execute on function public.create_trade(text, uuid[], bigint, uuid[], bigint) to authenticated;
+
+create or replace function public.respond_trade(p_trade uuid, p_accept boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); t record; cid uuid; my_name text; from_bal bigint; to_bal bigint;
+begin
+  select * into t from public.trade_offers where id = p_trade and to_user = me and status = 'pending' for update;
+  if t.id is null then raise exception 'Предложение недоступно'; end if;
+  select username into my_name from public.profiles where id = me;
+  if not p_accept then
+    update public.trade_offers set status = 'declined', responded_at = now() where id = t.id;
+    insert into public.notifications (user_id, kind, body) values (t.from_user, 'trade', '@' || my_name || ' отклонил(а) обмен');
+    return;
+  end if;
+  foreach cid in array t.give_copies loop
+    if not exists (select 1 from public.item_copies where id = cid and owner_id = t.from_user) or exists (select 1 from public.market_listings where copy_id = cid) then
+      raise exception 'Предложение устарело: предмет изменился';
+    end if;
+  end loop;
+  foreach cid in array t.want_copies loop
+    if not exists (select 1 from public.item_copies where id = cid and owner_id = me) or exists (select 1 from public.market_listings where copy_id = cid) then
+      raise exception 'Снимите предмет с продажи или он уже не ваш';
+    end if;
+  end loop;
+  from_bal := coalesce((select balance from public.wallets where user_id = t.from_user for update), -1);
+  to_bal := coalesce((select balance from public.wallets where user_id = me for update), -1);
+  if t.give_sault > 0 and from_bal < t.give_sault then raise exception 'У собеседника уже не хватает Sault'; end if;
+  if t.want_sault > 0 and to_bal < t.want_sault then raise exception 'Недостаточно Sault'; end if;
+  update public.item_copies set owner_id = me where id = any (t.give_copies);
+  update public.item_copies set owner_id = t.from_user where id = any (t.want_copies);
+  if t.give_sault > 0 then
+    perform public.sault__move(t.from_user, -t.give_sault, 'trade', 'Обмен', me);
+    perform public.sault__move(me, t.give_sault, 'trade', 'Обмен', t.from_user);
+  end if;
+  if t.want_sault > 0 then
+    perform public.sault__move(me, -t.want_sault, 'trade', 'Обмен', t.from_user);
+    perform public.sault__move(t.from_user, t.want_sault, 'trade', 'Обмен', me);
+  end if;
+  update public.trade_offers set status = 'accepted', responded_at = now() where id = t.id;
+  insert into public.notifications (user_id, kind, body) values (t.from_user, 'trade', '@' || my_name || ' принял(а) обмен');
+end;
+$$;
+grant execute on function public.respond_trade(uuid, boolean) to authenticated;
+
+create or replace function public.cancel_trade(p_trade uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.trade_offers set status = 'cancelled', responded_at = now() where id = p_trade and from_user = auth.uid() and status = 'pending';
+end;
+$$;
+grant execute on function public.cancel_trade(uuid) to authenticated;
+
+-- Мои обмены с никами сторон
+create or replace function public.my_trades()
+returns table (id uuid, from_user uuid, from_username text, to_user uuid, to_username text, give_copies uuid[], give_sault bigint,
+               want_copies uuid[], want_sault bigint, status text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.from_user, f.username, t.to_user, o.username, t.give_copies, t.give_sault, t.want_copies, t.want_sault, t.status, t.created_at
+  from public.trade_offers t
+  join public.profiles f on f.id = t.from_user
+  join public.profiles o on o.id = t.to_user
+  where t.from_user = auth.uid() or t.to_user = auth.uid()
+  order by t.created_at desc
+  limit 60
+$$;
+grant execute on function public.my_trades() to authenticated;
 
 
 notify pgrst, 'reload schema';

@@ -19,7 +19,7 @@ export default defineConfig({
         name: 'Findly',
         short_name: 'Findly',
         description: 'Findly — кросс-платформенный мессенджер',
-        theme_color: '#4A46E0',
+        theme_color: '#4355B9',
         background_color: '#FCFAFF',
         display: 'standalone',
         orientation: 'portrait',
@@ -35,6 +35,8 @@ export default defineConfig({
         // Кешируем интерфейс приложения на устройстве; сами данные (чаты,
         // сообщения) всегда идут напрямую в Supabase, не кешируются.
         globPatterns: ['**/*.{js,css,html,woff,woff2,png,svg}'],
+        // обработчики push-уведомлений (public/push-sw.js)
+        importScripts: ['push-sw.js'],
       },
     }),
   ].filter(Boolean),

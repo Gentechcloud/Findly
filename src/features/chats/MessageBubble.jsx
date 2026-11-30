@@ -1,5 +1,29 @@
 import StickerMessage from '../stickers/StickerMessage';
-import { useRef, useState } from 'react';
+import { usePlayer, ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
+
+// mp3 и другие аудиофайлы: нажали — играет в плеере, дальше идут остальные треки чата
+function AudioFileCard({ message, mine, textSize }) {
+  const player = usePlayer();
+  const list = useContext(ChatAudioCtx);
+  const current = player?.track?.id === message.id;
+  const tr = trackFromMessage(message);
+  return (
+    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 200 }}>
+      <IconButton
+        aria-label={current && player.playing ? 'Пауза' : 'Играть трек'} onClick={() => player?.play(tr, list.length ? list : [tr])}
+        sx={{ bgcolor: mine ? 'rgba(255,255,255,0.22)' : 'primary.main', color: mine ? 'inherit' : 'primary.contrastText', '&:hover': { bgcolor: mine ? 'rgba(255,255,255,0.32)' : 'primary.dark' } }}
+      >
+        {current && player.playing ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
+      </IconButton>
+      <Stack sx={{ minWidth: 0, flex: 1 }}>
+        <Typography noWrap sx={{ fontSize: textSize, fontWeight: 600 }}>{tr.title}</Typography>
+        <Typography noWrap variant="labelSmall" sx={{ opacity: 0.8 }}>{tr.artist} · {formatSize(message.attachment_size)}</Typography>
+      </Stack>
+      <IconButton size="small" aria-label="Скачать" onClick={() => downloadUrl(message.attachment_url, message.attachment_name)} sx={{ color: 'inherit', opacity: 0.8 }}><InsertDriveFileRoundedIcon fontSize="small" /></IconButton>
+    </Stack>
+  );
+}
+import { useContext, useRef, useState } from 'react';
 import {
   Box,
   Typography,
@@ -86,6 +110,7 @@ export function MessageContent({ message, mine, textSize }) {
     return <Box component="img" src={message.attachment_url} alt="" sx={{ maxWidth: '100%', width: 260, maxHeight: 340, objectFit: 'cover', borderRadius: '12px', display: 'block' }} />;
   }
   if (message.message_type === 'video') return <VideoMessagePlayer src={message.attachment_url} />;
+  if (isAudioFile(message)) return <AudioFileCard message={message} mine={mine} textSize={textSize} />;
   if (message.message_type === 'file') {
     return (
       <ButtonBase onClick={() => downloadUrl(message.attachment_url, message.attachment_name)} sx={{ gap: 1, textAlign: 'left', color: 'inherit', borderRadius: 2 }}>
@@ -101,7 +126,7 @@ export function MessageContent({ message, mine, textSize }) {
 }
 
 export default function MessageBubble({
-  message, mine, reply, onJumpTo, status, highlight, senderName, senderVerified, senderSeed, variant = 'bubble', footer,
+  message, mine, reply, onJumpTo, status, highlight, senderName, senderVerified, senderBadge, senderSeed, variant = 'bubble', footer,
   canReply = true, canModerate = false,
   onReply, onEdit, onDeleteForMe, onDeleteForEveryone, onModDelete, onDownloadTxt,
 }) {
@@ -161,7 +186,7 @@ export default function MessageBubble({
       >
         {senderName && (
           <Typography sx={{ fontSize: 13, fontWeight: 600, color: isPost ? 'text.primary' : colorFromString(senderSeed || senderName), mb: 0.25 }}>
-            {senderName}{senderVerified && <VerifiedBadge size={14} />}
+            {senderName}{senderVerified && <VerifiedBadge badge={senderBadge} size={14} />}
           </Typography>
         )}
 

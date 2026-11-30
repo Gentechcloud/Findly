@@ -4,6 +4,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import PlayCircleRoundedIcon from '@mui/icons-material/PlayCircleRounded';
 import FEdit from '../fedit/FEdit';
+import { isVideoFile } from '../../lib/mediaKind';
 
 // Несколько выбранных фото/видео: нажимаем на каждое — открывается fEdit; «Отправить» шлёт всё по очереди
 export default function MediaTray({ files, onCancel, onSend }) {
@@ -39,11 +40,11 @@ export default function MediaTray({ files, onCancel, onSend }) {
         {items.map((it) => (
           <Box key={it.id} sx={{ position: 'relative', aspectRatio: '1 / 1', borderRadius: '12px', overflow: 'hidden', bgcolor: 'action.hover' }}>
             <ButtonBase onClick={() => setEditId(it.id)} aria-label={`Изменить ${it.file.name}`} sx={{ position: 'absolute', inset: 0 }}>
-              {it.file.type.startsWith('video/')
+              {isVideoFile(it.file)
                 ? <Box component="video" src={it.url} muted playsInline preload="metadata" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <Box component="img" src={it.url} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </ButtonBase>
-            {it.file.type.startsWith('video/') && <PlayCircleRoundedIcon sx={{ position: 'absolute', left: 6, bottom: 6, color: '#fff', fontSize: 22, pointerEvents: 'none', filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.6))' }} />}
+            {isVideoFile(it.file) && <PlayCircleRoundedIcon sx={{ position: 'absolute', left: 6, bottom: 6, color: '#fff', fontSize: 22, pointerEvents: 'none', filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.6))' }} />}
             {it.edited && <EditRoundedIcon sx={{ position: 'absolute', left: 6, top: 6, color: '#fff', fontSize: 18, p: 0.4, borderRadius: '50%', bgcolor: 'primary.main' }} />}
             <IconButton size="small" aria-label="Убрать" onClick={() => setItems((p) => p.filter((x) => x.id !== it.id))} sx={{ position: 'absolute', top: 4, right: 4, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff', '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' } }}>
               <CloseRoundedIcon sx={{ fontSize: 16 }} />

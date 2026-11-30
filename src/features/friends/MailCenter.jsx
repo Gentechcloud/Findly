@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Popover,
   Box,
@@ -6,7 +6,13 @@ import {
   Button,
   CircularProgress,
   Divider,
+  Dialog,
+  IconButton,
+  useMediaQuery,
 } from '@mui/material';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { RequestsList } from '../wallet/WalletDialog';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import { useBackHandler } from '../../native';
@@ -18,7 +24,17 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
   const [notifications, setNotifications] = useState([]);
   const [invites, setInvites] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [invoices, setInvoices] = useState([]);
+  const [fullOpen, setFullOpen] = useState(false);
+  const openedAt = useRef(0);
   useBackHandler(!!anchorEl, onClose);
+  useEffect(() => { if (anchorEl) openedAt.current = Date.now(); }, [anchorEl]);
+
+  // Двойное нажатие на колокольчик: второе нажатие попадает на фон окна — открываем всю почту
+  function handleClose(_, reason) {
+    if (reason === 'backdropClick' && Date.now() - openedAt.current < 500) { onClose(); setFullOpen(true); return; }
+    onClose();
+  }
 
   async function load() {
     setLoading(true);
@@ -33,6 +49,8 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
       .order('created_at', { ascending: false })
       .limit(20);
     setNotifications(notifs || []);
+    const { data: rq } = await supabase.rpc('my_payment_requests');
+    setInvoices((rq || []).filter((r) => r.direction === 'in' && r.status === 'pending'));
     const unseenNotifIds = (notifs || []).filter((n) => !n.seen).map((n) => n.id);
     if (unseenNotifIds.length) {
       await supabase.from('notifications').update({ seen: true }).in('id', unseenNotifIds);
@@ -95,10 +113,11 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
   }
 
   return (
+    <>
     <Popover
       open={!!anchorEl}
       anchorEl={anchorEl}
-      onClose={onClose}
+      onClose={handleClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       slotProps={{ paper: { sx: { borderRadius: '16px', width: 360, maxWidth: 'calc(100vw - 24px)', maxHeight: 460, mt: 1 } } }}
@@ -110,9 +129,11 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
           <Box sx={{ py: 3, display: 'flex', justifyContent: 'center' }}><CircularProgress size={22} /></Box>
         ) : (
           <Stack spacing={2}>
-            {incoming.length === 0 && responses.length === 0 && notifications.length === 0 && invites.length === 0 && (
+            {incoming.length === 0 && responses.length === 0 && notifications.length === 0 && invites.length === 0 && invoices.length === 0 && (
               <Typography variant="bodyMedium" color="text.secondary">Новых уведомлений нет.</Typography>
             )}
+
+            {invoices.length > 0 && <RequestsList items={invoices} onChanged={load} />}
 
             {incoming.map((req) => (
               <Stack key={req.id} direction="row" alignItems="center" spacing={1.5}>
@@ -156,7 +177,61 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
             ))}
           </Stack>
         )}
+        <Button size="small" onClick={() => { onClose(); setFullOpen(true); }} sx={{ mt: 1.5 }}>Вся почта</Button>
       </Box>
     </Popover>
+    <MailInbox open={fullOpen} onClose={() => setFullOpen(false)} myId={myId} />
+    </>
+  );
+}
+
+// Вся почта: всё, что пришло, с возможностью удалять (пригодится для торговой площадки и счетов)
+function MailInbox({ open, onClose, myId }) {
+  const isDesktop = useMediaQuery('(min-width:900px)');
+  const [items, setItems] = useState(null);
+  const [invoices, setInvoices] = useState([]);
+  useBackHandler(open, onClose);
+
+  async function load() {
+    const { data } = await supabase.from('notifications').select('id, kind, body, created_at').eq('user_id', myId).order('created_at', { ascending: false }).limit(200);
+    setItems(data || []);
+    const { data: rq } = await supabase.rpc('my_payment_requests');
+    setInvoices((rq || []).filter((r) => r.direction === 'in' && r.status === 'pending'));
+  }
+  useEffect(() => { if (open) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function remove(id) {
+    setItems((prev) => prev.filter((n) => n.id !== id));
+    await supabase.from('notifications').delete().eq('id', id);
+  }
+  async function clearAll() {
+    setItems([]);
+    await supabase.from('notifications').delete().eq('user_id', myId);
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} fullScreen={!isDesktop} fullWidth maxWidth="sm">
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, pt: 'calc(env(safe-area-inset-top, 0px) + 8px)', pb: 1 }}>
+        <IconButton onClick={onClose} aria-label="Закрыть"><CloseRoundedIcon /></IconButton>
+        <Typography variant="titleLarge" sx={{ flex: 1 }}>Почта</Typography>
+        {items?.length > 0 && <Button size="small" color="error" onClick={clearAll}>Очистить всё</Button>}
+      </Box>
+      <Box sx={{ px: 2, pb: 3, overflowY: 'auto', flex: 1 }}>
+        {items === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+        {invoices.length > 0 && <Box sx={{ mb: 2 }}><RequestsList items={invoices} onChanged={load} /></Box>}
+        {items && items.length === 0 && invoices.length === 0 && <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>Писем нет.</Typography>}
+        <Stack spacing={0.5}>
+          {items?.map((n) => (
+            <Box key={n.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="bodyMedium" sx={{ wordBreak: 'break-word' }}>{n.body}</Typography>
+                <Typography variant="bodySmall" color="text.secondary">{new Date(n.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Typography>
+              </Box>
+              <IconButton size="small" aria-label="Удалить письмо" onClick={() => remove(n.id)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton>
+            </Box>
+          ))}
+        </Stack>
+      </Box>
+    </Dialog>
   );
 }

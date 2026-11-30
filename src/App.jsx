@@ -4,6 +4,7 @@ import { supabase } from './lib/supabaseClient';
 import AuthPage from './features/auth/AuthPage';
 import OnboardingPage from './features/profile/OnboardingPage';
 import RestrictedScreen from './features/auth/RestrictedScreen';
+import { PlayerProvider } from './features/player/PlayerContext';
 import MainShell from './MainShell';
 
 export default function App() {
@@ -64,10 +65,12 @@ export default function App() {
   }
 
   return (
-    <MainShell
-      session={session} profile={profile}
-      onLogout={() => supabase.auth.signOut()}
-      onProfileRefresh={() => loadProfile(session.user.id)}
-    />
+    <PlayerProvider>
+      <MainShell
+        session={session} profile={profile}
+        onLogout={() => supabase.auth.signOut()}
+        onProfileRefresh={() => loadProfile(session.user.id)}
+      />
+    </PlayerProvider>
   );
 }

@@ -1,4 +1,6 @@
 // fEdit — движок: кадрирование, текст, «замазывание» (мозаика / закраска), экспорт фото и видео.
+import { isVideoFile, isHeic } from '../../lib/mediaKind';
+
 // Всё считается в браузере (canvas + MediaRecorder) — сервер не нужен.
 //
 // Координаты наложений хранятся в долях исходного кадра (0..1). Поэтому после смены кадрирования
@@ -198,23 +200,70 @@ export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280 }) {
 }
 
 // ---------- загрузка файла ----------
-export function loadMedia(file) {
-  const url = URL.createObjectURL(file);
-  if (file.type.startsWith('video/')) {
-    return new Promise((resolve, reject) => {
-      const v = document.createElement('video');
-      v.preload = 'auto'; v.playsInline = true; v.muted = true; v.crossOrigin = 'anonymous';
-      v.onloadeddata = () => resolve({ kind: 'video', el: v, w: v.videoWidth, h: v.videoHeight, duration: v.duration, url });
-      v.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось открыть видео')); };
-      v.src = url;
-    });
-  }
+const MAX_SIDE = 4096; // у мобильных браузеров холст ограничен по площади, а огромные фото съедают память
+
+// Открывает видео так, чтобы это работало и на телефонах: элемент кладём в страницу (иначе iOS/Android могут не грузить),
+// ждём метаданные (а не «первый кадр», который без нажатия play мобильные не подгружают) и подталкиваем первый кадр.
+export function openVideo(url) {
   return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ kind: 'image', el: img, w: img.naturalWidth, h: img.naturalHeight, duration: null, url });
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось открыть фото')); };
-    img.src = url;
+    const v = document.createElement('video');
+    v.preload = 'auto'; v.playsInline = true; v.muted = true;
+    v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('muted', '');
+    Object.assign(v.style, { position: 'fixed', left: '-9999px', top: '0', width: '2px', height: '2px', opacity: '0', pointerEvents: 'none' });
+    document.body.appendChild(v);
+    let done = false;
+    const finish = () => { if (done || !(v.videoWidth > 0)) return; done = true; clearTimeout(timer); resolve(v); };
+    const fail = (msg) => { if (done) return; done = true; clearTimeout(timer); v.remove(); reject(new Error(msg)); };
+    const timer = setTimeout(() => (v.videoWidth > 0 ? finish() : fail('Видео не открылось. Возможно, формат не поддерживается браузером — попробуйте другой файл.')), 12000);
+    v.addEventListener('loadedmetadata', () => { try { v.currentTime = 0.001; } catch { /* ещё рано */ } finish(); });
+    v.addEventListener('loadeddata', finish);
+    v.addEventListener('seeked', finish);
+    v.addEventListener('canplay', finish);
+    v.onerror = () => fail('Видео не открылось. Возможно, формат не поддерживается браузером — попробуйте другой файл.');
+    v.src = url;
+    v.load();
   });
+}
+
+async function openImage(file, url) {
+  // 1) обычная картинка
+  const img = new Image();
+  const loaded = await new Promise((res) => { img.onload = () => res(true); img.onerror = () => res(false); img.src = url; });
+  if (loaded && img.naturalWidth > 0) return img;
+  // 2) запасной путь: декодер браузера (понимает больше форматов, например HEIC в Safari)
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* не вышло */ }
+  }
+  return null;
+}
+
+export async function loadMedia(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    if (isVideoFile(file)) {
+      const v = await openVideo(url);
+      return { kind: 'video', el: v, w: v.videoWidth, h: v.videoHeight, duration: v.duration, url, dispose: () => { v.pause(); v.remove(); } };
+    }
+    const src = await openImage(file, url);
+    if (!src) {
+      throw new Error(isHeic(file)
+        ? 'Этот браузер не умеет открывать фото HEIC. Снимите в формате «Наиболее совместимый» или выберите JPEG/PNG.'
+        : 'Не удалось открыть фото. Попробуйте выбрать другое или сохранить его как JPEG.');
+    }
+    let w = src.naturalWidth || src.width; let h = src.naturalHeight || src.height;
+    let el = src;
+    if (Math.max(w, h) > MAX_SIDE) {
+      const k = MAX_SIDE / Math.max(w, h);
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      el = c; w = c.width; h = c.height;
+    }
+    return { kind: 'image', el, w, h, duration: null, url, dispose: () => {} };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
 }
 
 const baseName = (name) => (name || 'media').replace(/\.[^.]+$/, '');
@@ -251,9 +300,8 @@ export async function exportVideo({ media, crop, ops, start, end, name, onProgre
   const canvas = mk(r.W, r.H);
   const ctx = canvas.getContext('2d');
 
-  const v = document.createElement('video');
-  v.playsInline = true; v.preload = 'auto'; v.src = media.url;
-  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('Не удалось открыть видео')); });
+  const v = await openVideo(media.url);
+  v.muted = false; v.removeAttribute('muted');
   v.currentTime = start;
   await new Promise((res) => { v.onseeked = res; setTimeout(res, 1500); });
 
@@ -294,7 +342,7 @@ export async function exportVideo({ media, crop, ops, start, end, name, onProgre
   await stopped;
   videoStream.getTracks().forEach((t) => t.stop());
   ac?.close?.();
-  v.removeAttribute('src'); v.load();
+  v.removeAttribute('src'); v.load(); v.remove();
 
   if (shouldCancel?.()) throw new Error('cancelled');
   const type = (rec.mimeType || mime || 'video/webm').split(';')[0];

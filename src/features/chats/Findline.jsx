@@ -18,6 +18,8 @@ import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 
 import Stack from '../../components/common/Stack';
+import MarketDialog from '../market/MarketDialog';
+import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -27,6 +29,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
   const [relStatus, setRelStatus] = useState(null);
   const [userNotFound, setUserNotFound] = useState(false);
   const [acting, setActing] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -39,7 +42,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
         const exactUsername = q.slice(1);
         const { data } = await supabase
           .from('profiles')
-          .select('id, username, first_name, last_name, avatar_url, is_verified, avatar_visibility, restrict_voice, restrict_media')
+          .select('id, username, first_name, last_name, avatar_url, is_verified, badge, avatar_visibility, restrict_voice, restrict_media')
           .eq('username', exactUsername)
           .maybeSingle();
         setUserResult(data || null);
@@ -143,6 +146,19 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
           {query && <IconButton size="small" onClick={close}><CloseRoundedIcon fontSize="small" /></IconButton>}
         </Paper>
 
+        {open && !query.trim() && (
+          <Paper elevation={4} sx={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, borderRadius: 4, overflow: 'hidden', zIndex: 20 }}>
+            <Typography variant="labelMedium" color="text.secondary" sx={{ px: 2, pt: 1.5, pb: 0.5, display: 'block' }}>Подсказки</Typography>
+            <ListItemButton onClick={() => { setMarketOpen(true); setOpen(false); }} aria-label="Торговая площадка" sx={{ gap: 1.5, py: 1.25 }}>
+              <Box sx={{ width: 36, height: 36, borderRadius: '12px', bgcolor: 'primary.container', color: 'primary.onContainer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><StorefrontRoundedIcon fontSize="small" /></Box>
+              <Box>
+                <Typography variant="titleSmall">Торговая площадка</Typography>
+                <Typography variant="bodySmall" color="text.secondary">Предметы, обмены, рынок за Sault</Typography>
+              </Box>
+            </ListItemButton>
+          </Paper>
+        )}
+
         {open && query.trim() && (
           <Paper elevation={4} sx={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, borderRadius: 4, maxHeight: 360, overflowY: 'auto', zIndex: 20 }}>
             {loading ? (
@@ -161,7 +177,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
                     size={44}
                   />
                   <Stack sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="titleSmall" noWrap>{userResult.first_name} {userResult.last_name}{userResult.is_verified && <VerifiedBadge size={14} />}</Typography>
+                    <Typography variant="titleSmall" noWrap>{userResult.first_name} {userResult.last_name}{userResult.is_verified && <VerifiedBadge badge={userResult.badge} size={14} />}</Typography>
                     <Typography variant="labelSmall" color="text.secondary">@{userResult.username}</Typography>
                   </Stack>
                   {relStatus === 'friends' && (
@@ -203,6 +219,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
             )}
           </Paper>
         )}
+        <MarketDialog open={marketOpen} onClose={() => setMarketOpen(false)} />
       </Box>
     </ClickAwayListener>
   );

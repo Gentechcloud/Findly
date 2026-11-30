@@ -49,7 +49,7 @@ export default function CommentsPanel({
   useEffect(() => {
     const unknown = [...new Set(comments.map((c) => c.user_id))].filter((id) => !membersById[id] && !extraProfiles[id]);
     if (!unknown.length) return;
-    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified').in('id', unknown)
+    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified, badge').in('id', unknown)
       .then(({ data }) => setExtraProfiles((prev) => ({ ...prev, ...Object.fromEntries((data || []).map((p) => [p.id, p])) })));
   }, [comments]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -120,7 +120,7 @@ export default function CommentsPanel({
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Stack direction="row" spacing={1} alignItems="baseline">
                         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
-                          {nameOf(c.user_id)}{p?.is_verified && <VerifiedBadge size={14} />}
+                          {nameOf(c.user_id)}{p?.is_verified && <VerifiedBadge badge={p?.badge} size={14} />}
                         </Typography>
                         <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
                           {new Date(c.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}

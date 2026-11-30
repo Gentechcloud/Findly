@@ -52,7 +52,7 @@ export default function PostViewer({ open, posts, index, onIndex, onClose, owner
           <FindlyAvatar src={owner?.avatar_url} name={`${owner?.first_name || ''} ${owner?.last_name || ''}`} seed={owner?.username} size={36} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap sx={{ fontWeight: 600, fontSize: 15 }}>
-              {owner?.first_name} {owner?.last_name}{owner?.is_verified && <VerifiedBadge size={14} />}
+              {owner?.first_name} {owner?.last_name}{owner?.is_verified && <VerifiedBadge badge={owner?.badge} size={14} />}
             </Typography>
             <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
               {new Date(post.created_at).toLocaleString([], { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}

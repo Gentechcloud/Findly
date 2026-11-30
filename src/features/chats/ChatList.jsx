@@ -69,7 +69,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
       if (otherUserIds.length) {
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, username, first_name, last_name, avatar_url, is_verified, restrict_voice, restrict_media')
+          .select('id, username, first_name, last_name, avatar_url, is_verified, badge, restrict_voice, restrict_media')
           .in('id', otherUserIds);
         profilesById = Object.fromEntries((profs || []).map((p) => [p.id, p]));
       }
@@ -96,7 +96,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
         return {
           ...base, chat: { id: c.id, type: 'direct', profile: other },
           title: other ? `${other.first_name || ''} ${other.last_name || ''}`.trim() : '...',
-          avatarUrl: other?.avatar_url, avatarSeed: other?.username, verified: !!other?.is_verified, status,
+          avatarUrl: other?.avatar_url, avatarSeed: other?.username, verified: !!other?.is_verified, badge: other?.badge, status,
         };
       }
       return { ...base, chat: { ...c }, title: c.title, avatarUrl: c.avatar_url, avatarSeed: c.id, kind: c.type, status: null };
@@ -192,7 +192,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
                     <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                       <KindIcon kind={c.kind} />
                       <Typography noWrap sx={{ fontSize: 17, fontWeight: 600 }}>{c.title || '...'}</Typography>
-                      {c.verified && <VerifiedBadge size={16} />}
+                      {c.verified && <VerifiedBadge badge={c.badge} size={16} />}
                     </Stack>
                     <Typography sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }}>{timeLabel(c.lastAt)}</Typography>
                   </Stack>
@@ -219,7 +219,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
                   <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                     <KindIcon kind={c.kind} />
                     <Typography variant="titleSmall" noWrap>{c.title || '...'}</Typography>
-                    {c.verified && <VerifiedBadge size={15} />}
+                    {c.verified && <VerifiedBadge badge={c.badge} size={15} />}
                   </Stack>
                   <Typography variant="labelSmall" color="text.secondary">{timeLabel(c.lastAt)}</Typography>
                 </Stack>

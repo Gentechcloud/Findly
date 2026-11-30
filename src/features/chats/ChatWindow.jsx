@@ -39,6 +39,8 @@ import VoiceRecorder, { extForMime } from './VoiceRecorder';
 import CommentsPanel from './CommentsPanel';
 import { VotePill, CommentChip } from '../../components/common/ReactionBar';
 import FEdit from '../fedit/FEdit';
+import { ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
+import { isMediaFile, isImageFile, isVideoFile, withType } from '../../lib/mediaKind';
 import AttachSheet from './AttachSheet';
 import MediaTray from './MediaTray';
 import StickerPicker from '../stickers/StickerPicker';
@@ -55,8 +57,8 @@ const RANK = { owner: 4, admin: 3, moderator: 2, member: 1 };
 const barBg = (t) => t.m3.glass?.bar || (t.palette.mode === 'dark' ? 'rgba(28,28,30,0.82)' : 'rgba(249,249,249,0.86)');
 
 function attachmentTypeFor(file) {
-  if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('video/')) return 'video';
+  if (isImageFile(file)) return 'image';
+  if (isVideoFile(file)) return 'video';
   return 'file';
 }
 
@@ -113,6 +115,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
 
   const [meta, setMeta] = useState(chat);
   const [messages, setMessages] = useState([]);
+  const audioTracks = useMemo(() => messages.filter(isAudioFile).map(trackFromMessage), [messages]);
   const [hiddenIds, setHiddenIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
@@ -209,7 +212,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     if (isDirect) return;
     const unknown = [...new Set(messages.map((m) => m.sender_id))].filter((id) => id && !membersById[id] && !extraProfiles[id]);
     if (!unknown.length) return;
-    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified').in('id', unknown)
+    supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, is_verified, badge').in('id', unknown)
       .then(({ data }) => setExtraProfiles((prev) => ({ ...prev, ...Object.fromEntries((data || []).map((p) => [p.id, p])) })));
   }, [messages, membersById]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -390,7 +393,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
 
   // Любой выбор (галерея, камера, файлы): фото и видео — в fEdit (одно) или в лоток (несколько), остальное уходит файлами
   async function handleFilePicked(e) {
-    const picked = Array.from(e.target.files || []);
+    const picked = Array.from(e.target.files || []).map(withType);
     e.target.value = '';
     if (!picked.length) return;
     const tooBig = picked.find((f) => f.size > 50 * 1024 * 1024);
@@ -398,7 +401,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
       setError('Пока лимит — 50 МБ на файл (бесплатный тариф Supabase). Файл «' + tooBig.name + '» не отправлен.');
     }
     const files = picked.filter((f) => f.size <= 50 * 1024 * 1024);
-    const media = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
+    const media = files.filter(isMediaFile);
     const other = files.filter((f) => !media.includes(f));
     if (media.length === 1) setEditingFile(media[0]);
     else if (media.length > 1) setTrayFiles(media);
@@ -461,7 +464,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const headerAvatar = (size) => (isDirect
     ? <FindlyAvatar src={otherProfile?.avatar_url} name={title} seed={otherProfile?.username} size={size} />
     : <FindlyAvatar src={meta.avatar_url} name={meta.title || 'Чат'} seed={chatId} size={size} />);
-  const titleNode = <>{title}{isDirect && otherProfile?.is_verified && <VerifiedBadge size={15} />}</>;
+  const titleNode = <>{title}{isDirect && otherProfile?.is_verified && <VerifiedBadge badge={otherProfile?.badge} size={15} />}</>;
   const openHeaderTarget = () => (isDirect ? setProfileOpen(true) : setInfoOpen(true));
 
   // ---------- права на отправку ----------
@@ -489,6 +492,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   };
 
   return (
+    <ChatAudioCtx.Provider value={audioTracks}>
     <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.default' }}>
       {/* ---- Шапка ---- */}
       {ios ? (
@@ -553,6 +557,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
               } : null,
               onJumpTo: jumpTo, status: statusOf(m), highlight: highlightId === m.id,
               senderVerified: !!(membersById[m.sender_id]?.is_verified || extraProfiles[m.sender_id]?.is_verified),
+              senderBadge: membersById[m.sender_id]?.badge || extraProfiles[m.sender_id]?.badge,
               senderName: showName ? personLabel(m.sender_id) : null,
               senderSeed: m.sender_id,
               canModerate,
@@ -763,5 +768,6 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
         <Alert severity="error" onClose={() => setError('')} sx={{ borderRadius: 4 }}>{error}</Alert>
       </Snackbar>
     </Box>
+    </ChatAudioCtx.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { notificationPermission, requestNotifications, unsubscribePush } from '../notifications/notify';
 import { useEffect, useState } from 'react';
 import {
   Typography,
@@ -32,6 +33,10 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
   const [lastSeenVis, setLastSeenVis] = useState(profile?.last_seen_visibility || 'all');
   const [isPublic, setIsPublic] = useState(profile?.is_public === true);
   const [publicErr, setPublicErr] = useState('');
+  const [notifOff, setNotifOff] = useState(profile?.notifications_disabled === true);
+  const [perm, setPerm] = useState(notificationPermission());
+  const [blockReq, setBlockReq] = useState(profile?.block_payment_requests === true);
+  const [mailErr, setMailErr] = useState('');
   const publicMissing = !!profile && !('is_public' in profile); // база ещё не обновлена
   const [avatarHint, setAvatarHint] = useState(false);
   const [blocked, setBlocked] = useState([]);
@@ -70,6 +75,24 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
 
   async function saveSecurity(patch) {
     await supabase.from('profiles').update(patch).eq('id', myId);
+    onProfileRefresh?.();
+  }
+
+  async function toggleNotifOff(value) {
+    setMailErr(''); setNotifOff(value);
+    const { error } = await supabase.from('profiles').update({ notifications_disabled: value }).eq('id', myId);
+    if (error) { setNotifOff(!value); setMailErr(error.message); return; }
+    if (value) unsubscribePush();
+    onProfileRefresh?.();
+  }
+  async function allowNotifications() {
+    setPerm(await requestNotifications(myId));
+  }
+
+  async function toggleBlockRequests(value) {
+    setMailErr(''); setBlockReq(value);
+    const { error } = await supabase.from('profiles').update({ block_payment_requests: value }).eq('id', myId);
+    if (error) { setBlockReq(!value); setMailErr(error.message); return; }
     onProfileRefresh?.();
   }
 
@@ -149,6 +172,37 @@ export default function SecurityPrivacyAccount({ myId, profile, email, onProfile
               Что видно в вашем профиле, по-прежнему определяют настройки ниже («Содержимое моего профиля видят»).
             </Typography>
           )}
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined">
+        <CardContent>
+          <Typography variant="titleMedium" gutterBottom>Уведомления</Typography>
+          <Typography variant="bodyMedium" color="text.secondary" sx={{ mb: 1.5 }}>
+            В уведомлении только «@ник отправил(а) сообщение / фото / видео…» — без текста.
+          </Typography>
+          {perm === 'unsupported' && <Alert severity="info" sx={{ mb: 1.5, borderRadius: 3 }}>Этот браузер не поддерживает уведомления.</Alert>}
+          {perm === 'denied' && <Alert severity="warning" sx={{ mb: 1.5, borderRadius: 3 }}>Уведомления запрещены в браузере. Разрешите их в настройках сайта.</Alert>}
+          {perm === 'default' && !notifOff && <Button variant="contained" onClick={allowNotifications} sx={{ mb: 1.5 }}>Разрешить уведомления</Button>}
+          {perm === 'granted' && !notifOff && <Typography variant="bodySmall" color="success.main" sx={{ display: 'block', mb: 1.5 }}>Уведомления включены</Typography>}
+          <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Typography variant="bodyLarge" sx={{ flex: 1 }}>Отключить все уведомления</Typography>
+            <Switch checked={notifOff} onChange={(e) => toggleNotifOff(e.target.checked)} slotProps={{ input: { 'aria-label': 'Отключить все уведомления' } }} />
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined">
+        <CardContent>
+          <Typography variant="titleMedium" gutterBottom>Mail</Typography>
+          <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography variant="bodyLarge">Запретить запросы на оплату</Typography>
+              <Typography variant="bodyMedium" color="text.secondary">Никто не сможет выставлять вам счета в Sault.</Typography>
+            </Box>
+            <Switch checked={blockReq} onChange={(e) => toggleBlockRequests(e.target.checked)} slotProps={{ input: { 'aria-label': 'Запретить запросы на оплату' } }} />
+          </Stack>
+          {mailErr && <Alert severity="warning" sx={{ mt: 1.5, borderRadius: 3 }} onClose={() => setMailErr('')}>{mailErr}</Alert>}
         </CardContent>
       </Card>
 

@@ -6,6 +6,7 @@ import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
 import AutoFixHighRoundedIcon from '@mui/icons-material/AutoFixHighRounded';
 import FEdit from '../fedit/FEdit';
+import { isMediaFile, withType } from '../../lib/mediaKind';
 import { supabase } from '../../lib/supabaseClient';
 import Stack from '../../components/common/Stack';
 import { useBackHandler } from '../../native';
@@ -36,11 +37,11 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
 
   // Выбранный файл сразу открывается в fEdit: там можно кадрировать, добавить текст, замазать данные и обрезать видео.
   function pick(e) {
-    const f = e.target.files?.[0];
+    const f = withType(e.target.files?.[0]);
     e.target.value = '';
     if (!f) return;
     setError('');
-    if (!f.type.startsWith('video/') && !f.type.startsWith('image/')) { setError('Можно публиковать только фото или видео.'); return; }
+    if (!isMediaFile(f)) { setError('Можно публиковать только фото или видео.'); return; }
     if (f.size > MAX_BYTES) { setError('Файл больше 50 МБ — на бесплатном тарифе Supabase это максимум.'); return; }
     setSource(f);
     setEditing(f);

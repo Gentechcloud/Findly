@@ -14,6 +14,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { buildLink, copyText } from '../../lib/links';
 import { useBackHandler } from '../../native';
 import FEdit from '../fedit/FEdit';
+import { isMediaFile, withType } from '../../lib/mediaKind';
 import Stack from '../../components/common/Stack';
 import StickerThumb from './StickerThumb';
 import { useStickerPacks, stickerSoundEnabled, setStickerSoundEnabled, playStickerSound } from './stickerLib';
@@ -21,7 +22,7 @@ import { useStickerPacks, stickerSoundEnabled, setStickerSoundEnabled, playStick
 const MAX_BYTES = 2 * 1024 * 1024; // лимит хранилища стикеров
 const extOf = (f) => (f.name.split('.').pop() || 'bin').toLowerCase().slice(0, 5);
 
-// Окно «Добавить стикер»: картинка/GIF/видео до 3 секунд + звук (из видео, свой или без звука)
+// Окно «Добавить стикер»: картинка/GIF/видео до 5 секунд + звук (из видео, свой или без звука)
 function AddStickerDialog({ open, file, kind, myId, pack, onClose, onAdded }) {
   const [audioMode, setAudioMode] = useState('none'); // none | video | custom
   const [audioFile, setAudioFile] = useState(null);
@@ -93,7 +94,7 @@ function AddStickerDialog({ open, file, kind, myId, pack, onClose, onAdded }) {
         <Stack spacing={2} alignItems="center">
           {preview.current && <StickerThumb url={preview.current} size={140} sx={{ bgcolor: 'action.hover' }} />}
           <Box sx={{ width: '100%' }}>
-            <Typography variant="labelLarge" sx={{ display: 'block', mb: 0.75 }}>Звук (до 3 секунд, играет один раз)</Typography>
+            <Typography variant="labelLarge" sx={{ display: 'block', mb: 0.75 }}>Звук (до 5 секунд, играет один раз)</Typography>
             <ToggleButtonGroup exclusive size="small" fullWidth value={audioMode} onChange={(_, v) => v && setAudioMode(v)}>
               <ToggleButton value="none">Без звука</ToggleButton>
               {kind === 'video' && <ToggleButton value="video">Из видео</ToggleButton>}
@@ -103,10 +104,10 @@ function AddStickerDialog({ open, file, kind, myId, pack, onClose, onAdded }) {
               <Button size="small" component="label">Выбрать аудио<input type="file" accept="audio/*" hidden onChange={pickAudio} /></Button>
               {audioMode !== 'none' && <Button size="small" startIcon={<PlayArrowRoundedIcon />} onClick={previewSound}>Прослушать</Button>}
             </Stack>
-            {audioMode === 'custom' && audioDur > 3 && (
+            {audioMode === 'custom' && audioDur > 5 && (
               <Box sx={{ mt: 1 }}>
                 <Typography variant="bodySmall" color="text.secondary">Начало фрагмента: {start.toFixed(1)} с</Typography>
-                <Slider min={0} max={Math.max(0, audioDur - 3)} step={0.1} value={start} onChange={(_, v) => setStart(v)} aria-label="Начало звука" />
+                <Slider min={0} max={Math.max(0, audioDur - 5)} step={0.1} value={start} onChange={(_, v) => setStart(v)} aria-label="Начало звука" />
               </Box>
             )}
           </Box>
@@ -155,17 +156,17 @@ export default function StickersManager({ open, onClose, myId }) {
   }
 
   function pickFile(e) {
-    const f = e.target.files?.[0];
+    const f = withType(e.target.files?.[0]);
     e.target.value = '';
     if (!f) return;
     setError('');
     const isGif = f.type === 'image/gif';
-    if (!f.type.startsWith('image/') && !f.type.startsWith('video/')) { setError('Нужна картинка, GIF или короткое видео.'); return; }
+    if (!isMediaFile(f)) { setError('Нужна картинка, GIF или короткое видео.'); return; }
     if (f.size > 50 * 1024 * 1024) { setError('Файл слишком большой.'); return; }
     if (isGif) {
-      if (f.size > MAX_BYTES) { setError('GIF больше 2 МБ — сожмите или выберите покороче (стикер — до 3 секунд).'); return; }
+      if (f.size > MAX_BYTES) { setError('GIF больше 2 МБ — сожмите или выберите покороче (стикер — до 5 секунд).'); return; }
       setPicked({ file: f, kind: 'image' });
-    } else setEditing(f); // фото/видео — сначала fEdit: кадр квадратом, обрезка видео до 3 секунд
+    } else setEditing(f); // фото/видео — сначала fEdit: кадр квадратом, обрезка видео до 5 секунд
   }
 
   async function removeSticker(s) {
@@ -248,7 +249,7 @@ export default function StickersManager({ open, onClose, myId }) {
               )}
             </Box>
             <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={pickFile} />
-            {isOwn && <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mb: 2 }}>Стикер — картинка, GIF или видео до 3 секунд. Звук — тоже до 3 секунд.</Typography>}
+            {isOwn && <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mb: 2 }}>Стикер — картинка, GIF или видео до 5 секунд. Звук — тоже до 5 секунд.</Typography>}
             <Button color="error" onClick={removePack}>{isOwn ? 'Удалить набор' : 'Убрать из коллекции'}</Button>
           </>
         )}
@@ -266,7 +267,7 @@ export default function StickersManager({ open, onClose, myId }) {
       </Dialog>
 
       <FEdit
-        open={!!editing} file={editing} doneLabel="Далее" maxVideoSeconds={3} maxBytes={MAX_BYTES}
+        open={!!editing} file={editing} doneLabel="Далее" maxVideoSeconds={5} maxBytes={MAX_BYTES}
         onCancel={() => setEditing(null)}
         onDone={(r) => { setEditing(null); setPicked({ file: r.file, kind: r.kind }); }}
       />

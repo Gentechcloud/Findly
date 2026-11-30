@@ -322,7 +322,7 @@ export default function GroupInfoPanel({ open, onClose, chat, members, myId, onC
                   <FindlyAvatar src={m.avatar_url} name={`${m.first_name || ''} ${m.last_name || ''}`} seed={m.username} size={40} />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography noWrap sx={{ fontSize: 16 }}>
-                      {m.first_name} {m.last_name}{m.is_verified && <VerifiedBadge size={14} />}{m.user_id === myId ? ' (вы)' : ''}
+                      {m.first_name} {m.last_name}{m.is_verified && <VerifiedBadge badge={m.badge} size={14} />}{m.user_id === myId ? ' (вы)' : ''}
                     </Typography>
                     <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
                       @{m.username}{muted(m) ? ' · заглушён' : ''}

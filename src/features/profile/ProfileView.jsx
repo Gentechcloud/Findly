@@ -8,6 +8,9 @@ import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import RatingChip from '../../components/common/RatingChip';
+import WalletDialog from '../wallet/WalletDialog';
+import { useWallet, formatSault } from '../wallet/walletLib';
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import Stack from '../../components/common/Stack';
 import PublishPostDialog from './PublishPostDialog';
 import PostViewer from './PostViewer';
@@ -30,12 +33,14 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
   const [posts, setPosts] = useState([]);
   const [rel, setRel] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const { wallet, reload: reloadWallet } = useWallet(isMe);
   const [publishOpen, setPublishOpen] = useState(false);
   const [viewIndex, setViewIndex] = useState(null);
 
   const load = useCallback(async () => {
     const [{ data: p }, { data: s }, { data: ps }] = await Promise.all([
-      supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, bio, is_verified, avatar_visibility').eq('id', userId).maybeSingle(),
+      supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, bio, is_verified, badge, avatar_visibility').eq('id', userId).maybeSingle(),
       supabase.rpc('get_profile_summary', { p_user: userId }),
       supabase.rpc('get_profile_posts', { p_user: userId }),
     ]);
@@ -68,7 +73,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
         <FindlyAvatar src={avatarSrc} name={`${prof.first_name || ''} ${prof.last_name || ''}`} seed={prof.username} size={92} />
         <Box>
           <Typography sx={{ fontSize: 22, fontWeight: 700 }}>
-            {prof.first_name} {prof.last_name}{prof.is_verified && <VerifiedBadge size={20} />}
+            {prof.first_name} {prof.last_name}{prof.is_verified && <VerifiedBadge badge={prof.badge} size={20} />}
           </Typography>
           <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>@{prof.username}</Typography>
         </Box>
@@ -76,6 +81,15 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
         {canView && summary && (
           <>
             <RatingChip rating={summary.rating} />
+            {isMe && (
+              <ButtonBase
+                onClick={() => setWalletOpen(true)} aria-label="Walt" data-testid="wallet-row"
+                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.5, height: 32, borderRadius: 999, bgcolor: (t) => t.m3.surface2, fontWeight: 700, fontSize: 14 }}
+              >
+                <AccountBalanceWalletRoundedIcon sx={{ fontSize: 18, color: wallet?.color || 'primary.main' }} />
+                {wallet ? `${formatSault(wallet.balance)} Sault` : 'Walt'}
+              </ButtonBase>
+            )}
             <Stack direction="row" spacing={2.5} sx={{ pt: 0.5 }}>
               <Stat value={summary.post_count} label="публикаций" />
               <Stat value={summary.likes} label="лайков" />
@@ -127,6 +141,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
         open={viewIndex !== null} posts={posts} index={viewIndex ?? 0} onIndex={setViewIndex}
         onClose={() => setViewIndex(null)} owner={prof} myId={myId} isAdmin={isAdmin} onChanged={load}
       />
+      {isMe && <WalletDialog open={walletOpen} onClose={() => setWalletOpen(false)} name={`${prof.first_name || ''} ${prof.last_name || ''}`.trim()} onChanged={reloadWallet} />}
     </Box>
   );
 }
