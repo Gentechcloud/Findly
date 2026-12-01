@@ -34,6 +34,7 @@ function previewFor(m) {
   if (m.message_type === 'video') return '🎬 Видео';
   if (m.message_type === 'file') return '📎 Файл';
   if (m.message_type === 'sticker') return '🙂 Стикер';
+  if (m.message_type === 'video_note') return '⭕ Видеосообщение';
   return m.content;
 }
 

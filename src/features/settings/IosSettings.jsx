@@ -17,7 +17,7 @@ import { useBackHandler } from '../../native';
 import { BUILD_TAG } from '../../buildInfo';
 
 // Настройки в стиле Telegram iOS: список разделов → вложенные экраны
-export default function IosSettings({ profile, username, email, myId, onProfileRefresh, onLogout, onOpenSearch, onOpenProfile, isAdmin, onOpenCode, onOpenAdmin }) {
+export default function IosSettings({ profile, username, email, myId, onProfileRefresh, onLogout, onOpenSearch, onOpenProfile, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin }) {
   const [page, setPage] = useState(null);
   const [stickersOpen, setStickersOpen] = useState(false);
   useBackHandler(!!page, () => setPage(null));
@@ -66,6 +66,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
 
         <IosSection inset={58}>
           {isAdmin && <IosRow icon={<AdminPanelSettingsRoundedIcon />} iconColor="#AF52DE" title="Панель разработчика" subtitle="Аккаунты, галочки, блокировки" onClick={onOpenAdmin} />}
+          {isStaff && !isAdmin && <IosRow icon={<AdminPanelSettingsRoundedIcon />} iconColor="#AF52DE" title="Служебная панель" subtitle="Казна, предметы" onClick={onOpenStaff} />}
           <IosRow icon={<VpnKeyRoundedIcon />} iconColor="#5856D6" title="Активационный код" onClick={onOpenCode} />
         </IosSection>
 

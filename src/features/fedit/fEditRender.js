@@ -237,7 +237,25 @@ async function openImage(file, url) {
   return null;
 }
 
-export async function loadMedia(file) {
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Файл из облачной галереи (Google Фото, iCloud) телефон может ещё докачивать — первое чтение даёт ошибку, а через пару секунд всё хорошо.
+// Поэтому читаем файл целиком в память с повторами, и только потом открываем.
+async function snapshot(file) {
+  if (file.size > 40 * 1024 * 1024) return file; // большие видео не копируем в память
+  let lastErr;
+  for (const delay of [0, 700, 1600, 3200]) {
+    if (delay) await wait(delay);
+    try {
+      const buf = await file.arrayBuffer();
+      if (buf.byteLength > 0) return new File([buf], file.name, { type: file.type, lastModified: file.lastModified });
+    } catch (e) { lastErr = e; }
+  }
+  if (lastErr) throw lastErr;
+  return file;
+}
+
+async function loadOnce(file) {
   const url = URL.createObjectURL(file);
   try {
     if (isVideoFile(file)) {
@@ -245,11 +263,7 @@ export async function loadMedia(file) {
       return { kind: 'video', el: v, w: v.videoWidth, h: v.videoHeight, duration: v.duration, url, dispose: () => { v.pause(); v.remove(); } };
     }
     const src = await openImage(file, url);
-    if (!src) {
-      throw new Error(isHeic(file)
-        ? 'Этот браузер не умеет открывать фото HEIC. Снимите в формате «Наиболее совместимый» или выберите JPEG/PNG.'
-        : 'Не удалось открыть фото. Попробуйте выбрать другое или сохранить его как JPEG.');
-    }
+    if (!src) throw new Error('decode');
     let w = src.naturalWidth || src.width; let h = src.naturalHeight || src.height;
     let el = src;
     if (Math.max(w, h) > MAX_SIDE) {
@@ -264,6 +278,22 @@ export async function loadMedia(file) {
     URL.revokeObjectURL(url);
     throw e;
   }
+}
+
+export async function loadMedia(file) {
+  let source = file;
+  try { source = await snapshot(file); } catch { /* попробуем открыть как есть */ }
+  let lastErr;
+  for (const delay of [0, 900, 2200]) {
+    if (delay) await wait(delay);
+    try { return await loadOnce(source); } catch (e) { lastErr = e; }
+  }
+  void lastErr;
+  throw new Error(isHeic(file)
+    ? 'Этот браузер не умеет открывать фото HEIC. Снимите в формате «Наиболее совместимый» или выберите JPEG/PNG.'
+    : isVideoFile(file)
+      ? 'Не удалось открыть видео. Если оно в облаке (Google Фото, iCloud), дождитесь загрузки на телефон и выберите его снова.'
+      : 'Не удалось открыть фото. Если оно в облаке (Google Фото, iCloud), дождитесь загрузки на телефон и выберите его снова.');
 }
 
 const baseName = (name) => (name || 'media').replace(/\.[^.]+$/, '');

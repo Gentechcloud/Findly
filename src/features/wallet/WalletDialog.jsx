@@ -66,7 +66,7 @@ function CardForm({ mode, onDone, onClose }) {
           <TextField label="Комментарий (необязательно)" value={note} onChange={(e) => setNote(e.target.value.slice(0, 80))} size="small" />
           {error && <Alert severity="error" sx={{ borderRadius: 3 }}>{error}</Alert>}
           <Typography variant="bodySmall" color="text.secondary">
-            {mode === 'send' ? 'Переводить можно только по номеру карты — по нику нельзя.' : 'Получатель увидит счёт в Mail и сможет оплатить или отказать.'}
+            {mode === 'send' ? 'Переводить можно только по номеру карты — по нику нельзя. Комиссия 1% (идёт в казну): получатель получит на 1% меньше.' : 'Получатель увидит счёт в Mail и сможет оплатить или отказать.'}
           </Typography>
         </Stack>
       </DialogContent>
@@ -114,6 +114,7 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const { wallet, reload } = useWallet(open);
   const [color, setColor] = useState(CARD_COLORS[0]);
+  const [cardName, setCardName] = useState('');
   const [tab, setTab] = useState(0);
   const [history, setHistory] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -132,7 +133,7 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
     setHistory(tx || []); setRequests(rq || []);
   }, []);
   useEffect(() => { if (open && wallet) loadLists(); }, [open, wallet, loadLists]);
-  useEffect(() => { if (wallet) setColor(wallet.color); }, [wallet]);
+  useEffect(() => { if (wallet) { setColor(wallet.color); setCardName(wallet.card_name || ''); } }, [wallet]);
 
   async function create() {
     setBusy(true); setError('');
@@ -142,7 +143,7 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
     await reload(); onChanged?.();
   }
   async function saveColor() {
-    await supabase.rpc('set_wallet_color', { p_color: color });
+    await supabase.rpc('update_wallet', { p_color: color, p_name: cardName });
     setPaletteOpen(false); reload(); onChanged?.();
   }
   const refresh = () => { reload(); loadLists(); onChanged?.(); };
@@ -163,8 +164,8 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
         {wallet === null && (
           <Stack spacing={2.5} alignItems="center" sx={{ pt: 1 }}>
             <Typography variant="titleMedium" sx={{ textAlign: 'center' }}>Создайте свой Walt</Typography>
-            <WalletCard color={color} number="0000-0000" name={name} />
-            <Typography variant="bodyMedium" color="text.secondary" sx={{ textAlign: 'center' }}>Выберите цвет карты. После создания вам выдадут уникальный номер — по нему вам смогут переводить Sault.</Typography>
+            <WalletCard color={color} number="0000-0000" name={name} holder={name} />
+            <Typography variant="bodyMedium" color="text.secondary" sx={{ textAlign: 'center' }}>Выберите цвет карты (имя и цвет потом можно поменять). После создания вам выдадут уникальный номер — по нему вам смогут переводить Sault.</Typography>
             <ColorPicker value={color} onChange={setColor} />
             <Button variant="contained" size="large" onClick={create} disabled={busy} sx={{ minWidth: 220 }}>{busy ? 'Создаём…' : 'Создать Walt'}</Button>
           </Stack>
@@ -172,11 +173,11 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
 
         {wallet && (
           <>
-            <WalletCard color={wallet.color} number={wallet.card_number} balance={wallet.balance} name={name} />
+            <WalletCard color={wallet.color} number={wallet.card_number} balance={wallet.balance} name={wallet.card_name || name} holder={name} />
             <Stack direction="row" spacing={1} justifyContent="center" sx={{ my: 2, flexWrap: 'wrap', rowGap: 1 }}>
               <Button variant="contained" startIcon={<SendRoundedIcon />} onClick={() => setForm('send')}>Перевести</Button>
               <Button variant="outlined" startIcon={<RequestQuoteRoundedIcon />} onClick={() => setForm('request')}>Запросить</Button>
-              <Button startIcon={<PaletteRoundedIcon />} onClick={() => setPaletteOpen(true)}>Цвет</Button>
+              <Button startIcon={<PaletteRoundedIcon />} onClick={() => setPaletteOpen(true)}>Карта</Button>
             </Stack>
             <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth" sx={{ mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
               <Tab label="История" /><Tab label={`Счета${requests.some((r) => r.direction === 'in' && r.status === 'pending') ? ' •' : ''}`} />
@@ -205,8 +206,8 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
 
       {form && <CardForm mode={form} onClose={() => setForm(null)} onDone={(m) => { setForm(null); setInfo(m); refresh(); }} />}
       <Dialog open={paletteOpen} onClose={() => setPaletteOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Цвет карты</DialogTitle>
-        <DialogContent><Stack spacing={2}><WalletCard color={color} number={wallet?.card_number} compact /><ColorPicker value={color} onChange={setColor} /></Stack></DialogContent>
+        <DialogTitle>Настройки карты</DialogTitle>
+        <DialogContent><Stack spacing={2} sx={{ pt: 0.5 }}><WalletCard color={color} number={wallet?.card_number} balance={wallet?.balance} name={cardName || name} holder={name} compact /><TextField size="small" label="Имя на карте" value={cardName} onChange={(e) => setCardName(e.target.value.slice(0, 24))} placeholder={name} /><ColorPicker value={color} onChange={setColor} /></Stack></DialogContent>
         <DialogActions><Button onClick={() => setPaletteOpen(false)}>Отмена</Button><Button variant="contained" onClick={saveColor}>Сохранить</Button></DialogActions>
       </Dialog>
     </Dialog>

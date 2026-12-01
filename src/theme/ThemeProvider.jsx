@@ -108,6 +108,16 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       ),
     },
     components: {
+      // Свои варианты (titleMedium, bodyMedium…) MUI по умолчанию рисует как <span> — заголовок и текст сливались в одну строку.
+      MuiTypography: {
+        defaultProps: {
+          variantMapping: {
+            displayLarge: 'div', displayMedium: 'div', displaySmall: 'div', headlineLarge: 'h2', headlineMedium: 'h2', headlineSmall: 'h2',
+            titleLarge: 'div', titleMedium: 'div', titleSmall: 'div', bodyLarge: 'div', bodyMedium: 'div', bodySmall: 'div',
+            labelLarge: 'div', labelMedium: 'div', labelSmall: 'div',
+          },
+        },
+      },
       MuiButton: {
         styleOverrides: {
           root: {

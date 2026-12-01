@@ -29,7 +29,7 @@ export function shade(hex, amt) {
 export function useWallet(enabled = true) {
   const [wallet, setWallet] = useState(undefined); // undefined — грузим, null — кошелька нет
   const reload = useCallback(async () => {
-    const { data } = await supabase.from('wallets').select('card_number, color, balance').maybeSingle();
+    const { data } = await supabase.from('wallets').select('card_number, color, balance, card_name').maybeSingle();
     setWallet(data || null);
   }, []);
   useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
@@ -38,5 +38,5 @@ export function useWallet(enabled = true) {
 
 export const TX_LABELS = {
   transfer: 'Перевод', invoice: 'Счёт', shop_buy: 'Магазин', market_buy: 'Покупка на рынке', market_sale: 'Продажа на рынке',
-  trade: 'Обмен', admin_grant: 'Начисление от администрации', admin_debit: 'Списание администрацией',
+  trade: 'Обмен', treasury_payout: 'Выплата из казны', admin_grant: 'Начисление от администрации', admin_debit: 'Списание администрацией',
 };

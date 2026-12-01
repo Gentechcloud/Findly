@@ -36,6 +36,10 @@ import ProfileViewDialog from '../../components/common/ProfileViewDialog';
 import { IosHeader, IosBackButton } from '../../components/ios/IosKit';
 import MessageBubble from './MessageBubble';
 import VoiceRecorder, { extForMime } from './VoiceRecorder';
+import VideoNoteRecorder from '../videonote/VideoNoteRecorder';
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined';
+import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
+import { useCall } from '../calls/CallProvider';
 import CommentsPanel from './CommentsPanel';
 import { VotePill, CommentChip } from '../../components/common/ReactionBar';
 import FEdit from '../fedit/FEdit';
@@ -112,6 +116,14 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const isDirect = chat.type === 'direct';
   const isChannel = chat.type === 'channel';
   const otherProfile = chat.profile;
+  const callApi = useCall();
+  const peerForCall = otherProfile?.id ? { id: otherProfile.id, username: otherProfile.username, name: `${otherProfile.first_name || ''} ${otherProfile.last_name || ''}`.trim() || otherProfile.username, avatar_url: otherProfile.avatar_url } : null;
+  const callButtons = isDirect && peerForCall && callApi ? (
+    <>
+      <IconButton aria-label="Позвонить" disabled={callApi.busy} onClick={() => callApi.startCall(peerForCall, false)}><CallOutlinedIcon sx={{ color: 'primary.main' }} /></IconButton>
+      <IconButton aria-label="Видеозвонок" disabled={callApi.busy} onClick={() => callApi.startCall(peerForCall, true)}><VideocamOutlinedIcon sx={{ color: 'primary.main' }} /></IconButton>
+    </>
+  ) : null;
 
   const [meta, setMeta] = useState(chat);
   const [messages, setMessages] = useState([]);
@@ -122,6 +134,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [replyingTo, setReplyingTo] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [attachAnchor, setAttachAnchor] = useState(null);
+  const [noteOpen, setNoteOpen] = useState(false);
   const [trayFiles, setTrayFiles] = useState(null);
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
@@ -501,6 +514,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           left={<IosBackButton label="Чаты" onClick={onBack} />}
           right={(
             <>
+              {callButtons}
               {isDirect && otherProfile?.id && (
                 <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Меню чата"><MoreVertRoundedIcon sx={{ color: 'primary.main' }} /></IconButton>
               )}
@@ -520,6 +534,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             </Box>
           </ButtonBase>
           <Box sx={{ flex: 1 }} />
+          {callButtons}
           {isDirect && otherProfile?.id && (
             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Меню чата"><MoreVertRoundedIcon /></IconButton>
           )}
@@ -639,6 +654,10 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
                 sticker_id: st.id, sticker_sound_url: st.sound_url, sticker_sound_start: st.sound_start,
               })}
             />
+            <VideoNoteRecorder
+              open={noteOpen} onClose={() => setNoteOpen(false)}
+              onRecorded={(blob, secs, type) => uploadAndSend(`${myId}/${chatId}/${crypto.randomUUID()}.${type.includes('mp4') ? 'mp4' : 'webm'}`, blob, type, { message_type: 'video_note', content: '[видеосообщение]', duration_seconds: secs })}
+            />
             <StickersManager open={stickersOpen} onClose={() => { setStickersOpen(false); stickerData.reload(); }} myId={myId} />
             <FEdit
               open={!!editingFile} file={editingFile} doneLabel="Отправить"
@@ -693,7 +712,14 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
                 <SendRoundedIcon />
               </IconButton>
             ) : showMic ? (
-              <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} onError={setError} />
+              <>
+                {!recording && (
+                  <Tooltip title="Видеосообщение">
+                    <IconButton aria-label="Видеосообщение" onClick={() => setNoteOpen(true)} disabled={uploading} sx={{ color: 'text.secondary' }}><VideocamOutlinedIcon /></IconButton>
+                  </Tooltip>
+                )}
+                <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} onError={setError} />
+              </>
             ) : (
               <IconButton disabled aria-label="Отправить"><SendRoundedIcon /></IconButton>
             )}

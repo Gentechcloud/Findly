@@ -22,14 +22,15 @@ function Cover({ track, size, radius = 12, playing, sx }) {
   const h = coverColor(track?.title || '');
   return (
     <Box
+      data-has-cover={track?.cover ? 'yes' : 'no'}
       sx={{
         width: size, height: size, flexShrink: 0, borderRadius: `${radius}px`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.92)',
-        background: `linear-gradient(135deg, hsl(${h} 75% 62%), hsl(${(h + 50) % 360} 70% 42%))`,
+        background: track?.cover ? `center / cover no-repeat url("${track.cover}")` : `linear-gradient(135deg, hsl(${h} 75% 62%), hsl(${(h + 50) % 360} 70% 42%))`,
         boxShadow: size > 100 ? `0 24px 50px hsl(${h} 70% 40% / 0.55)` : 'none',
         transition: 'transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s', transform: size > 100 ? `scale(${playing ? 1 : 0.86})` : 'none', ...sx,
       }}
     >
-      <MusicNoteRoundedIcon sx={{ fontSize: size * 0.45 }} />
+      {!track?.cover && <MusicNoteRoundedIcon sx={{ fontSize: size * 0.45 }} />}
     </Box>
   );
 }

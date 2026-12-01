@@ -10,6 +10,7 @@ const KIND_TEXT: Record<string, string> = {
   video: 'отправил(а) видео',
   file: 'отправил(а) файл',
   sticker: 'отправил(а) стикер',
+  video_note: 'отправил(а) видеосообщение',
 };
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);

@@ -43,6 +43,7 @@ import Findline from './features/chats/Findline';
 import ChatList from './features/chats/ChatList';
 import ChatWindow from './features/chats/ChatWindow';
 import FriendsHub from './features/friends/FriendsHub';
+import StaffPanel from './features/admin/StaffPanel';
 import DeepLinkHandler from './features/links/DeepLinkHandler';
 import { PlayerBar, PlayerOverlays } from './features/player/PlayerUI';
 import NotificationPrompt from './features/notifications/NotificationPrompt';
@@ -122,10 +123,14 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const [isAdmin, setIsAdmin] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
+  const [staffOpen, setStaffOpen] = useState(false);
 
   const checkAdmin = useCallback(async () => {
     const { data } = await supabase.rpc('is_admin');
     setIsAdmin(data === true);
+    const { data: st } = await supabase.rpc('is_staff');
+    setIsStaff(st === true);
   }, []);
   useEffect(() => { checkAdmin(); }, [checkAdmin, myId]);
 
@@ -276,6 +281,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
       <ActivationCodeDialog open={codeOpen} onClose={() => setCodeOpen(false)} isAdmin={isAdmin} onActivated={checkAdmin} />
       {isAdmin && <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />}
+      {isStaff && !isAdmin && <StaffPanel open={staffOpen} onClose={() => setStaffOpen(false)} />}
 
       <Snackbar open={!!snackbar} autoHideDuration={5000} onClose={() => setSnackbar('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setSnackbar('')} sx={{ borderRadius: 4 }}>{snackbar}</Alert>
@@ -287,7 +293,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     <SettingsTab
       onLogout={onLogout} myId={myId} profile={profile} email={session.user.email}
       onProfileRefresh={onProfileRefresh} onOpenSearch={() => setSearchOpen(true)}
-      isAdmin={isAdmin} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
+      isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
     />
   );
 
@@ -324,7 +330,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   profile={profile} username={username} email={session.user.email} myId={myId}
                   onProfileRefresh={onProfileRefresh} onLogout={onLogout}
                   onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(3)}
-                  isAdmin={isAdmin} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
+                  isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
               )}
               {nav === 3 && (

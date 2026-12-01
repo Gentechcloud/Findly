@@ -1,3 +1,4 @@
+import { readTrackMeta } from './id3';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 const PlayerCtx = createContext(null);
@@ -35,7 +36,9 @@ export function PlayerProvider({ children }) {
   const [view, setView] = useState('mini'); // mini — закреплённый, full — во весь экран, float — плавающий
   const [repeat, setRepeat] = useState(false);
   const [volume, setVolumeState] = useState(1);
-  const track = queue[index] || null;
+  const base = queue[index] || null;
+  const [meta, setMeta] = useState({}); // название, исполнитель и обложка из ID3-тегов файла
+  const track = base ? { ...base, ...(meta[base.id] || {}) } : null;
   const stateRef = useRef({});
   stateRef.current = { queue, index, repeat };
 
@@ -93,11 +96,25 @@ export function PlayerProvider({ children }) {
     setQueue([]); setIndex(-1); setPlaying(false); setTime(0); setDuration(0); setView('mini');
   }, []);
 
+  useEffect(() => {
+    if (!base?.url || base.cover || meta[base.id]) return undefined;
+    let dead = false;
+    readTrackMeta(base.url).then((m) => {
+      if (dead || !m) return;
+      const upd = {};
+      if (m.title) upd.title = m.title;
+      if (m.artist) upd.artist = m.artist;
+      if (m.cover) upd.cover = URL.createObjectURL(m.cover);
+      setMeta((prev) => ({ ...prev, [base.id]: upd }));
+    });
+    return () => { dead = true; };
+  }, [base?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Управление с экрана блокировки и наушников
   useEffect(() => {
     if (!track || !('mediaSession' in navigator)) return;
     try {
-      navigator.mediaSession.metadata = new window.MediaMetadata({ title: track.title, artist: track.artist, album: 'Findly' });
+      navigator.mediaSession.metadata = new window.MediaMetadata({ title: track.title, artist: track.artist, album: 'Findly', artwork: track.cover ? [{ src: track.cover, sizes: '512x512' }] : [] });
       navigator.mediaSession.setActionHandler('play', () => audioRef.current?.play());
       navigator.mediaSession.setActionHandler('pause', () => audioRef.current?.pause());
       navigator.mediaSession.setActionHandler('previoustrack', prev);

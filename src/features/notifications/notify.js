@@ -9,6 +9,7 @@ const KIND_TEXT = {
   video: 'отправил(а) видео',
   file: 'отправил(а) файл',
   sticker: 'отправил(а) стикер',
+  video_note: 'отправил(а) видеосообщение',
 };
 export const notificationText = (username, type) => `@${username} ${KIND_TEXT[type] || KIND_TEXT.text}`;
 

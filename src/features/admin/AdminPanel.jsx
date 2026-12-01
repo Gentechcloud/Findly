@@ -19,6 +19,7 @@ import AdminBroadcast from './AdminBroadcast';
 import AdminEconomy from './AdminEconomy';
 import AdminSault from './AdminSault';
 import AdminItems from './AdminItems';
+import AdminTreasury from './AdminTreasury';
 
 const BAN_OPTIONS = [
   { minutes: 30, label: '30 минут' }, { minutes: 60, label: '1 час' }, { minutes: 1440, label: '24 часа' },
@@ -45,6 +46,8 @@ function auditText(e) {
     case 'grant_sault': return `${a} начислил(а) Sault ${t}: ${e.details || ''}`;
     case 'debit_sault': return `${a} списал(а) Sault у ${t}: ${e.details || ''}`;
     case 'create_item': return `${a} создал(а) предмет: ${e.details || ''}`;
+    case 'staff': return `${a} ${e.details || ''} модератора ${t}`;
+    case 'treasury_payout': return `${a} выплатил(а) из казны ${t}: ${e.details || ''}`;
     case 'add_to_chat': return `${a} добавил(а) аккаунты в чат: ${e.details || ''}`;
     default: return `${a}: ${e.action}`;
   }
@@ -269,7 +272,7 @@ export default function AdminPanel({ open, onClose }) {
   }, [open, search, load]);
 
   useEffect(() => {
-    if (!open || tab !== 4) return;
+    if (!open || tab !== 5) return;
     supabase.rpc('admin_get_audit', { p_limit: 80 }).then(({ data, error: err }) => {
       if (err) setError(err.message); else setAudit(data || []);
     });
@@ -286,6 +289,7 @@ export default function AdminPanel({ open, onClose }) {
         <Tab label="Рассылка" />
         <Tab label="Sault" />
         <Tab label="Предметы" />
+        <Tab label="Казна" />
         <Tab label="Журнал" />
       </Tabs>
 
@@ -335,8 +339,9 @@ export default function AdminPanel({ open, onClose }) {
         {tab === 1 && <AdminBroadcast />}
         {tab === 2 && <AdminSault />}
         {tab === 3 && <AdminItems />}
+        {tab === 4 && <AdminTreasury />}
 
-        {tab === 4 && (
+        {tab === 5 && (
           audit === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
             : audit.length === 0 ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>Пока пусто.</Typography>
               : (

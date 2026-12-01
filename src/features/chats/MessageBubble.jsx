@@ -1,4 +1,8 @@
 import StickerMessage from '../stickers/StickerMessage';
+import VideoNoteMessage from '../videonote/VideoNoteMessage';
+import { saveTrackFromUrl } from '../music/musicLib';
+import LibraryAddRoundedIcon from '@mui/icons-material/LibraryAddRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { usePlayer, ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
 
 // mp3 и другие аудиофайлы: нажали — играет в плеере, дальше идут остальные треки чата
@@ -7,6 +11,11 @@ function AudioFileCard({ message, mine, textSize }) {
   const list = useContext(ChatAudioCtx);
   const current = player?.track?.id === message.id;
   const tr = trackFromMessage(message);
+  const [saved, setSaved] = useState('idle'); // idle | busy | done | error
+  async function save() {
+    setSaved('busy');
+    try { await saveTrackFromUrl(message.attachment_url, message.attachment_name); setSaved('done'); } catch { setSaved('error'); }
+  }
   return (
     <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 200 }}>
       <IconButton
@@ -19,6 +28,7 @@ function AudioFileCard({ message, mine, textSize }) {
         <Typography noWrap sx={{ fontSize: textSize, fontWeight: 600 }}>{tr.title}</Typography>
         <Typography noWrap variant="labelSmall" sx={{ opacity: 0.8 }}>{tr.artist} · {formatSize(message.attachment_size)}</Typography>
       </Stack>
+      <IconButton size="small" aria-label="В Мою музыку" title={saved === 'error' ? 'Не удалось сохранить' : 'Сохранить в Мою музыку'} disabled={saved === 'busy' || saved === 'done'} onClick={save} sx={{ color: 'inherit', opacity: 0.85 }}>{saved === 'done' ? <CheckRoundedIcon fontSize="small" /> : <LibraryAddRoundedIcon fontSize="small" />}</IconButton>
       <IconButton size="small" aria-label="Скачать" onClick={() => downloadUrl(message.attachment_url, message.attachment_name)} sx={{ color: 'inherit', opacity: 0.8 }}><InsertDriveFileRoundedIcon fontSize="small" /></IconButton>
     </Stack>
   );
@@ -45,7 +55,6 @@ import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
 import InsertDriveFileRoundedIcon from '@mui/icons-material/InsertDriveFileRounded';
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DoneRoundedIcon from '@mui/icons-material/DoneRounded';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
@@ -103,6 +112,7 @@ function VoicePlayer({ url, duration, levels, mine }) {
 // Содержимое сообщения по типу (используется и в пузыре, и в публикации канала)
 export function MessageContent({ message, mine, textSize }) {
   if (message.message_type === 'sticker') return <StickerMessage message={message} />;
+  if (message.message_type === 'video_note') return <VideoNoteMessage message={message} />;
   if (message.message_type === 'voice') {
     return <VoicePlayer url={message.attachment_url} duration={message.duration_seconds || 0} levels={message.waveform_levels} mine={mine} />;
   }
@@ -159,7 +169,7 @@ export default function MessageBubble({
     );
   }
 
-  const isSticker = message.message_type === 'sticker';
+  const isSticker = message.message_type === 'sticker' || message.message_type === 'video_note';
   const containerSx = isSticker
     ? { ...bubbleSx, bgcolor: 'transparent', backgroundImage: 'none', border: 'none', boxShadow: 'none', backdropFilter: 'none', WebkitBackdropFilter: 'none', p: 0 }
     : isPost

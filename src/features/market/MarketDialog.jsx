@@ -50,6 +50,7 @@ function Market({ wallet, onChanged, onMsg }) {
   }
   return (
     <Box>
+      <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Рынок: с каждой продажи 3% уходит в казну (платит продавец). Официальный магазин — без наценки.</Typography>
       <TextField
         size="small" fullWidth placeholder="Поиск по предметам и продавцам" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ mb: 1 }}
         slotProps={{ input: { startAdornment: <SearchRoundedIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />, 'aria-label': 'Поиск по рынку' } }}

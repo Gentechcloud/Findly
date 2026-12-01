@@ -9,6 +9,8 @@ import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import RatingChip from '../../components/common/RatingChip';
 import WalletDialog from '../wallet/WalletDialog';
+import MyMusicDialog from '../music/MyMusicDialog';
+import LibraryMusicRoundedIcon from '@mui/icons-material/LibraryMusicRounded';
 import { useWallet, formatSault } from '../wallet/walletLib';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import Stack from '../../components/common/Stack';
@@ -34,6 +36,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
   const [rel, setRel] = useState(null);
   const [loading, setLoading] = useState(true);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
   const { wallet, reload: reloadWallet } = useWallet(isMe);
   const [publishOpen, setPublishOpen] = useState(false);
   const [viewIndex, setViewIndex] = useState(null);
@@ -81,6 +84,13 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
         {canView && summary && (
           <>
             <RatingChip rating={summary.rating} />
+            <ButtonBase
+              onClick={() => setMusicOpen(true)} aria-label={isMe ? 'Моя музыка' : 'Музыка'} data-testid="music-row"
+              sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.5, height: 32, borderRadius: 999, bgcolor: (t) => t.m3.surface2, fontWeight: 700, fontSize: 14 }}
+            >
+              <LibraryMusicRoundedIcon sx={{ fontSize: 18, color: 'primary.main' }} />
+              {isMe ? 'Моя музыка' : 'Музыка'}
+            </ButtonBase>
             {isMe && (
               <ButtonBase
                 onClick={() => setWalletOpen(true)} aria-label="Walt" data-testid="wallet-row"
@@ -141,6 +151,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
         open={viewIndex !== null} posts={posts} index={viewIndex ?? 0} onIndex={setViewIndex}
         onClose={() => setViewIndex(null)} owner={prof} myId={myId} isAdmin={isAdmin} onChanged={load}
       />
+      <MyMusicDialog open={musicOpen} onClose={() => setMusicOpen(false)} userId={isMe ? undefined : prof.id} />
       {isMe && <WalletDialog open={walletOpen} onClose={() => setWalletOpen(false)} name={`${prof.first_name || ''} ${prof.last_name || ''}`.trim()} onChanged={reloadWallet} />}
     </Box>
   );

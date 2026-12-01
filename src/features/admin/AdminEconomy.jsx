@@ -10,6 +10,7 @@ const card = { borderRadius: '12px', border: '1px solid', borderColor: 'divider'
 // Рейтинг, значки, кошелёк Walt: начисления, списание при скаме
 export default function AdminEconomy({ user, onChanged }) {
   const [stats, setStats] = useState(null);
+  const [staff, setStaff] = useState(false);
   const [ratingDelta, setRatingDelta] = useState('');
   const [grant, setGrant] = useState('');
   const [debit, setDebit] = useState('');
@@ -21,6 +22,8 @@ export default function AdminEconomy({ user, onChanged }) {
     const { data, error: e } = await supabase.rpc('admin_get_user_stats', { p_user: user.user_id });
     if (e) { setError(e.message); return; }
     setStats(data?.[0] || {});
+    const { data: st } = await supabase.rpc('is_user_staff', { p_user: user.user_id });
+    setStaff(st === true);
   }
   useEffect(() => { load(); }, [user.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,6 +60,14 @@ export default function AdminEconomy({ user, onChanged }) {
     <Box>
       {error && <Alert severity="error" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setError('')}>{error}</Alert>}
       {info && <Alert severity="success" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setInfo('')}>{info}</Alert>}
+
+      <Box sx={card}>
+        <Typography sx={{ fontWeight: 600, mb: 0.5 }}>Модератор (служебная панель)</Typography>
+        <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Доступ к казне и созданию предметов.</Typography>
+        <Button variant={staff ? 'outlined' : 'contained'} color={staff ? 'error' : 'primary'} onClick={() => run(() => supabase.rpc('admin_set_staff', { p_user: user.user_id, p_on: !staff }), () => (staff ? 'Модератор снят' : 'Модератор назначен'))}>
+          {staff ? 'Снять права' : 'Назначить модератором'}
+        </Button>
+      </Box>
 
       <Box sx={card}>
         <Typography sx={{ fontWeight: 600, mb: 1 }}>Значок</Typography>
