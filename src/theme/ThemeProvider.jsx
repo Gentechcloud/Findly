@@ -3,6 +3,7 @@ import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/st
 import CssBaseline from '@mui/material/CssBaseline';
 import { light, dark, typeScale } from './tokens';
 import { iosLight, iosDark } from './iosTokens';
+import { nostalgiaLight, nostalgiaDark, nostalgiaWallpaper } from './nostalgiaTokens';
 import { mix, readableOn, luminance } from './colorUtils';
 import { wallpaperCss, getCustomWallpaper, setCustomWallpaper as persistCustomWallpaper } from './wallpapers';
 import { isNative, setSystemBarsStyle } from '../native';
@@ -17,6 +18,7 @@ const DEFAULTS = {
   bubbleRadius: 18,          // скругление сообщений, px
   textSize: 15,              // размер текста в чате, px
   wallpaper: 'none',         // id обоев чата
+  nostalgiaWallpaper: 'aqua', // обои темы Nostalgia: aqua | aero | xp
 };
 
 function loadSaved() {
@@ -39,10 +41,14 @@ const AppearanceContext = createContext(null);
 export const useAppearance = () => useContext(AppearanceContext);
 export const useColorMode = useAppearance; // старое имя оставлено для совместимости
 
-function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper }) {
-  const ios = uiStyle === 'ios';
-  const base = ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
+const NOST_FONT = '"Segoe UI", "Frutiger", "Frutiger Linotype", Tahoma, Verdana, "Trebuchet MS", system-ui, sans-serif';
+
+function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall }) {
+  const nost = uiStyle === 'nostalgia';
+  const ios = uiStyle === 'ios' || nost; // раскладка с нижней панелью вкладок на телефоне — общая для iOS и Nostalgia
+  const base = nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
   const t = { ...base };
+  if (nost && t.glass) t.glass = { ...t.glass, backdrop: nostalgiaWallpaper(nostWall) };
 
   if (accent) {
     // В тёмной теме слишком тёмный акцент подсветляем, чтобы текст оставался читаемым
@@ -53,17 +59,19 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
     t.onPrimaryContainer = mode === 'dark' ? mix(visible, '#FFFFFF', 0.75) : mix(visible, '#000000', 0.6);
   }
 
-  const radius = ios
+  const radius = nost
+    ? { small: 4, medium: 6, large: 8, extraLarge: 10 }
+    : ios
     ? { small: 10, medium: 14, large: 18, extraLarge: 24 }
     : { small: 8, medium: 12, large: 16, extraLarge: 28 };
-  const glass = ios ? base.glass : null;
+  const glass = ios ? t.glass : null;
   const glassSurface = (strong) => (glass ? {
     backgroundColor: strong ? glass.strong : glass.card,
     backdropFilter: glass.blur, WebkitBackdropFilter: glass.blur,
     border: `1px solid ${glass.border}`, boxShadow: glass.shadow,
   } : {});
-  const fontBody = ios ? IOS_FONT : typeScale.fontBody;
-  const fontDisplay = ios ? IOS_FONT : typeScale.fontDisplay;
+  const fontBody = nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontBody;
+  const fontDisplay = nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontDisplay;
 
   const bubbleIn = t.bubbleIn || t.surface3;
   const bubbleOut = t.primary;
@@ -94,7 +102,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       bubbleOutText: t.onPrimary,
     },
     appearance: {
-      uiStyle, ios, bubbleRadius, textSize, wallpaper,
+      uiStyle, ios, nostalgia: nost, nostalgiaWallpaper: nostWall, bubbleRadius, textSize, wallpaper,
       wallpaperCss: wallpaperCss(wallpaper, mode, customWallpaper),
     },
     shape: { borderRadius: radius.medium },
@@ -120,8 +128,16 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       },
       MuiButton: {
         styleOverrides: {
+          ...(nost ? {
+            contained: {
+              backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.12) 48%, rgba(0,0,0,0.06) 52%, rgba(255,255,255,0.18) 100%)',
+              border: '1px solid rgba(0,60,120,0.55)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 3px rgba(0,40,90,0.35)', textShadow: '0 -1px 0 rgba(0,0,0,0.25)',
+              '&:hover': { filter: 'brightness(1.08)' },
+            },
+            outlined: { backgroundImage: 'linear-gradient(180deg, #ffffff, #dcecf8)', border: '1px solid #7FB2D9', boxShadow: 'inset 0 1px 0 #fff', color: '#0F2A44' },
+          } : {}),
           root: {
-            borderRadius: 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
+            borderRadius: nost ? 5 : 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
             transition: 'transform .15s cubic-bezier(0.34,1.56,0.64,1), box-shadow .2s ease, background-color .2s ease',
             '&:active': { transform: 'scale(0.96)' },
           },
@@ -138,7 +154,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       },
       MuiPaper: { styleOverrides: { root: { backgroundImage: 'none', transition: 'box-shadow .2s ease, transform .2s ease' } } },
       MuiCard: { styleOverrides: { root: { borderRadius: radius.extraLarge, ...glassSurface(false) } } },
-      MuiChip: { styleOverrides: { root: { borderRadius: 999 } } },
+      MuiChip: { styleOverrides: { root: { borderRadius: nost ? 6 : 999 } } },
       MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge, ...(glass ? glassSurface(true) : { backgroundColor: t.surface2, boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }) } } },
       MuiPopover: { styleOverrides: { paper: { ...glassSurface(true) } } },
       MuiListItemButton: {
@@ -157,7 +173,9 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
           },
         },
       } : {}),
-      MuiAppBar: { styleOverrides: { root: { backgroundColor: t.surface, color: t.onSurface, boxShadow: 'none' } } },
+      MuiAppBar: { styleOverrides: { root: nost
+        ? { backgroundColor: 'transparent', backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.75), rgba(150,205,245,0.7) 48%, rgba(90,170,230,0.72) 52%, rgba(190,230,252,0.8))', color: t.onSurface, boxShadow: '0 2px 8px rgba(0,60,120,0.3)', backdropFilter: 'blur(10px)' }
+        : { backgroundColor: t.surface, color: t.onSurface, boxShadow: 'none' } } },
       MuiButtonBase: { defaultProps: { disableRipple: false } },
     },
   });
@@ -194,10 +212,11 @@ export function AppThemeProvider({ children }) {
   const value = useMemo(() => ({
     ...state,
     resolvedMode,
-    defaultAccent: (state.uiStyle === 'ios' ? iosLight : light).primary,
+    defaultAccent: (state.uiStyle === 'nostalgia' ? nostalgiaLight : state.uiStyle === 'ios' ? iosLight : light).primary,
     setMode: (mode) => patch({ mode }),
     setAccent: (accent) => patch({ accent: typeof accent === 'string' ? accent : accent?.primary || null }),
     setUiStyle: (uiStyle) => patch({ uiStyle }),
+    setNostalgiaWallpaper: (nostalgiaWallpaper) => patch({ nostalgiaWallpaper }),
     setBubbleRadius: (bubbleRadius) => patch({ bubbleRadius }),
     setTextSize: (textSize) => patch({ textSize }),
     setWallpaper: (wallpaper) => patch({ wallpaper }),

@@ -32,6 +32,8 @@ import ChatBubbleRoundedIcon from '@mui/icons-material/ChatBubbleRounded';
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import GroupRoundedIcon from '@mui/icons-material/GroupRounded';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
+import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
+import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
@@ -55,6 +57,8 @@ import AdminPanel from './features/admin/AdminPanel';
 import SettingsTab from './features/settings/SettingsTab';
 import IosSettings from './features/settings/IosSettings';
 import ProfileTab from './features/profile/ProfileTab';
+import ServicesTab from './features/services/ServicesTab';
+import NostalgiaDesktop from './features/nostalgia/NostalgiaDesktop';
 import { registerBackButton, useBackHandler } from './native';
 
 import Stack from './components/common/Stack';
@@ -63,6 +67,7 @@ const CHAT_FIELDS = 'id, type, title, avatar_url, description, slow_mode_seconds
 const NAV_ITEMS = [
   { label: 'Чаты', icon: <ChatBubbleRoundedIcon /> },
   { label: 'Друзья', icon: <GroupRoundedIcon /> },
+  { label: 'Сервисы', icon: <AppsRoundedIcon /> },
   { label: 'Настройки', icon: <SettingsRoundedIcon /> },
   { label: 'Профиль', icon: <PersonRoundedIcon /> },
 ];
@@ -70,6 +75,7 @@ const NAV_ITEMS = [
 const IOS_TABS = [
   { label: 'Чаты', icon: <ChatBubbleOutlineRoundedIcon />, activeIcon: <ChatBubbleRoundedIcon /> },
   { label: 'Друзья', icon: <PeopleOutlineRoundedIcon />, activeIcon: <GroupRoundedIcon /> },
+  { label: 'Сервисы', icon: <AppsOutlinedIcon />, activeIcon: <AppsRoundedIcon /> },
   { label: 'Настройки', icon: <SettingsOutlinedIcon />, activeIcon: <SettingsRoundedIcon /> },
   { label: 'Профиль', icon: <PersonOutlineRoundedIcon />, activeIcon: <PersonRoundedIcon /> },
 ];
@@ -297,6 +303,25 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     />
   );
 
+  // ======================= Nostalgia на ПК: весь сайт — старый форум Frutiger Aero, чаты открываются окнами =======================
+  if (theme.appearance.nostalgia && isDesktop) {
+    return (
+      <>
+        <NostalgiaDesktop
+          nav={nav} setNav={setNav} myId={myId} profile={profile} username={username} fullName={fullName} onLogout={onLogout}
+          chatListEl={chatListEl} friendsEl={friendsEl} servicesEl={<ServicesTab />} settingsEl={settingsEl} profileEl={profileEl}
+          findlineEl={<Findline myId={myId} onOpenChat={openChatFromFindline} onFriendsChanged={friendsChanged} onError={setSnackbar} />}
+          bellEl={<Tooltip title="Mail — центр уведомлений">{bell(24)}</Tooltip>}
+          plusEl={<Tooltip title="Создать группу или канал">{plusButton}</Tooltip>}
+          activeChat={activeChat} onActiveHandled={() => setActiveChat(null)} onChatsChanged={bumpChats}
+        />
+        {dialogs}
+        <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
+        <NotificationPrompt myId={myId} profile={profile} />
+      </>
+    );
+  }
+
   // ======================= iOS-раскладка (телефон) =======================
   if (iosMobile) {
     const chatOpen = nav === 0 && !!activeChat;
@@ -326,14 +351,20 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 </>
               )}
               {nav === 2 && (
+                <>
+                  <IosHeader title="Сервисы" right={bell(26)} />
+                  <Box sx={{ flex: 1, overflowY: 'auto' }}><ServicesTab compact /></Box>
+                </>
+              )}
+              {nav === 3 && (
                 <IosSettings
                   profile={profile} username={username} email={session.user.email} myId={myId}
                   onProfileRefresh={onProfileRefresh} onLogout={onLogout}
-                  onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(3)}
+                  onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(4)}
                   isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
               )}
-              {nav === 3 && (
+              {nav === 4 && (
                 <>
                   <IosHeader title="Профиль" />
                   <Box sx={{ flex: 1, overflowY: 'auto', p: 2, bgcolor: (t) => t.m3.groupedBg }}>{profileEl}</Box>
@@ -370,7 +401,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   <Box sx={{ flex: 1 }} />
                   <Tooltip title="Создать группу или канал">{plusButton}</Tooltip>
                   <Tooltip title="Mail — центр уведомлений">{bell(24)}</Tooltip>
-                  <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={36} sx={{ ml: 0.5, cursor: 'pointer' }} onClick={() => setNav(3)} />
+                  <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={36} sx={{ ml: 0.5, cursor: 'pointer' }} onClick={() => setNav(4)} />
                   <Tooltip title="Выйти из аккаунта"><IconButton onClick={onLogout}><LogoutRoundedIcon /></IconButton></Tooltip>
                 </>
               ) : (
@@ -380,7 +411,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   <Tooltip title="Findline — поиск"><IconButton onClick={() => setSearchOpen(true)}><SearchRoundedIcon /></IconButton></Tooltip>
                   <Tooltip title="Создать группу или канал">{plusButton}</Tooltip>
                   <Tooltip title="Mail — центр уведомлений">{bell(24)}</Tooltip>
-                  <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={32} sx={{ ml: 0.5, cursor: 'pointer' }} onClick={() => setNav(3)} />
+                  <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={32} sx={{ ml: 0.5, cursor: 'pointer' }} onClick={() => setNav(4)} />
                 </>
               )}
             </Toolbar>
@@ -406,8 +437,9 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
               </>
             )}
             {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{friendsEl}</Box>}
-            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
-            {nav === 3 && (
+            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}><ServicesTab /></Box>}
+            {nav === 3 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
+            {nav === 4 && (
               <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
                 {profileEl}
               </Box>

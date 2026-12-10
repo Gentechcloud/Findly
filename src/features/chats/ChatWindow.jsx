@@ -46,6 +46,7 @@ import FEdit from '../fedit/FEdit';
 import { ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
 import { isMediaFile, isImageFile, isVideoFile, withType } from '../../lib/mediaKind';
 import AttachSheet from './AttachSheet';
+import MusicSendDialog, { trackFileName } from '../music/MusicSendDialog';
 import MediaTray from './MediaTray';
 import StickerPicker from '../stickers/StickerPicker';
 import StickersManager from '../stickers/StickersManager';
@@ -137,7 +138,11 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [noteOpen, setNoteOpen] = useState(false);
   const [trayFiles, setTrayFiles] = useState(null);
   const galleryRef = useRef(null);
+  const photoRef = useRef(null);
+  const videoRef = useRef(null);
   const cameraRef = useRef(null);
+  const videoCamRef = useRef(null);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [stickerAnchor, setStickerAnchor] = useState(null);
   const [stickersOpen, setStickersOpen] = useState(false);
   const [stickersUsed, setStickersUsed] = useState(false);
@@ -637,10 +642,24 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           >
             <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilePicked} />
             <input ref={galleryRef} type="file" accept="image/*,video/*" multiple hidden onChange={handleFilePicked} data-testid="gallery-input" />
-            <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={handleFilePicked} />
+            <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={handleFilePicked} data-testid="photo-input" />
+            <input ref={videoRef} type="file" accept="video/*" multiple hidden onChange={handleFilePicked} data-testid="video-input" />
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={handleFilePicked} />
+            <input ref={videoCamRef} type="file" accept="video/*" capture="environment" hidden onChange={handleFilePicked} />
             <AttachSheet
               open={!!attachAnchor} anchorEl={attachAnchor} isDesktop={isDesktop} onClose={() => setAttachAnchor(null)}
-              onGallery={() => galleryRef.current?.click()} onCamera={() => cameraRef.current?.click()} onFiles={() => fileInputRef.current?.click()}
+              onGallery={() => galleryRef.current?.click()} onPhoto={() => photoRef.current?.click()} onVideo={() => videoRef.current?.click()}
+              onCamera={() => cameraRef.current?.click()} onVideoCamera={() => videoCamRef.current?.click()}
+              onFiles={() => fileInputRef.current?.click()} onMusic={() => setMusicOpen(true)}
+            />
+            <MusicSendDialog
+              open={musicOpen} onClose={() => setMusicOpen(false)}
+              onSend={async (list) => {
+                for (const t of list) {
+                  const name = trackFileName(t);
+                  await sendMessage({ message_type: 'file', content: `[файл] ${name}`, attachment_url: t.url, attachment_name: name });
+                }
+              }}
             />
             <MediaTray
               files={trayFiles} onCancel={() => setTrayFiles(null)}

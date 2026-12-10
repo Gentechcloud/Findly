@@ -16,6 +16,8 @@ import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceW
 import Stack from '../../components/common/Stack';
 import PublishPostDialog from './PublishPostDialog';
 import PostViewer from './PostViewer';
+import { ItemCard, Grid as ItemGrid } from '../market/MarketDialog';
+import { Tabs, Tab } from '@mui/material';
 
 function Stat({ value, label }) {
   return (
@@ -40,6 +42,8 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
   const { wallet, reload: reloadWallet } = useWallet(isMe);
   const [publishOpen, setPublishOpen] = useState(false);
   const [viewIndex, setViewIndex] = useState(null);
+  const [tab, setTab] = useState('posts'); // posts | items
+  const [items, setItems] = useState(null);
 
   const load = useCallback(async () => {
     const [{ data: p }, { data: s }, { data: ps }] = await Promise.all([
@@ -58,6 +62,13 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
   }, [userId, myId]);
 
   useEffect(() => { setLoading(true); load(); }, [load, refreshKey]);
+
+  // Предметы, купленные в магазине или на рынке, показываются на вкладке «Предметы»
+  useEffect(() => {
+    if (tab !== 'items' || !prof) return;
+    const req = isMe ? supabase.rpc('my_inventory') : supabase.rpc('user_inventory', { p_username: prof.username });
+    req.then(({ data }) => setItems(data || []));
+  }, [tab, prof, isMe, refreshKey]);
 
   if (loading && !prof) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={26} /></Box>;
@@ -124,26 +135,39 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
           <Typography sx={{ fontWeight: 600 }}>Профиль скрыт</Typography>
           <Typography sx={{ fontSize: 14 }}>Публикации доступны только друзьям.</Typography>
         </Stack>
-      ) : posts.length === 0 ? (
-        <Typography sx={{ textAlign: 'center', color: 'text.secondary', py: 4 }}>
-          {isMe ? 'Публикаций пока нет — нажмите «Опубликовать», чтобы добавить фото или видео.' : 'Публикаций пока нет.'}
-        </Typography>
       ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '2px' }} data-testid="post-grid">
-          {posts.map((p, i) => (
-            <ButtonBase key={p.id} onClick={() => setViewIndex(i)} aria-label="Открыть публикацию" sx={{ position: 'relative', aspectRatio: '1 / 1', overflow: 'hidden', bgcolor: 'action.hover', borderRadius: 0 }}>
-              {p.media_type === 'video'
-                ? <Box component="video" src={`${p.media_url}#t=0.1`} preload="metadata" muted playsInline sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <Box component="img" src={p.media_url} alt="" loading="lazy" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-              {p.media_type === 'video' && (
-                <Box sx={{ position: 'absolute', right: 4, top: 4, display: 'flex', alignItems: 'center', color: '#fff', bgcolor: 'rgba(0,0,0,0.45)', borderRadius: 999, px: 0.5 }}>
-                  <PlayArrowRoundedIcon sx={{ fontSize: 16 }} />
-                  <Typography sx={{ fontSize: 11 }}>{p.duration_seconds ? `0:${String(p.duration_seconds).padStart(2, '0')}` : ''}</Typography>
-                </Box>
-              )}
-            </ButtonBase>
+        <>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth" sx={{ mb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Tab value="posts" label="Публикации" data-testid="tab-posts" />
+            <Tab value="items" label="Предметы" data-testid="tab-items" />
+          </Tabs>
+          {tab === 'posts' && (posts.length === 0 ? (
+            <Typography sx={{ textAlign: 'center', color: 'text.secondary', py: 4 }}>
+              {isMe ? 'Публикаций пока нет — нажмите «Опубликовать», чтобы добавить фото или видео.' : 'Публикаций пока нет.'}
+            </Typography>
+          ) : (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '2px' }} data-testid="post-grid">
+              {posts.map((p, i) => (
+                <ButtonBase key={p.id} onClick={() => setViewIndex(i)} aria-label="Открыть публикацию" sx={{ position: 'relative', aspectRatio: '1 / 1', overflow: 'hidden', bgcolor: 'action.hover', borderRadius: 0 }}>
+                  {p.media_type === 'video'
+                    ? <Box component="video" src={`${p.media_url}#t=0.1`} preload="metadata" muted playsInline sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    : <Box component="img" src={p.media_url} alt="" loading="lazy" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                  {p.media_type === 'video' && (
+                    <Box sx={{ position: 'absolute', right: 4, top: 4, display: 'flex', alignItems: 'center', color: '#fff', bgcolor: 'rgba(0,0,0,0.45)', borderRadius: 999, px: 0.5 }}>
+                      <PlayArrowRoundedIcon sx={{ fontSize: 16 }} />
+                      <Typography sx={{ fontSize: 11 }}>{p.duration_seconds ? `0:${String(p.duration_seconds).padStart(2, '0')}` : ''}</Typography>
+                    </Box>
+                  )}
+                </ButtonBase>
+              ))}
+            </Box>
           ))}
-        </Box>
+          {tab === 'items' && (
+            items === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+              : items.length === 0 ? <Typography sx={{ textAlign: 'center', color: 'text.secondary', py: 4 }}>{isMe ? 'Предметов пока нет — загляните в Сервисы → Торговая площадка.' : 'Предметов пока нет.'}</Typography>
+                : <Box data-testid="item-grid"><ItemGrid>{items.map((it) => <ItemCard key={it.copy_id} it={it} />)}</ItemGrid></Box>
+          )}
+        </>
       )}
 
       {isMe && <PublishPostDialog open={publishOpen} onClose={() => setPublishOpen(false)} myId={myId} onPublished={load} />}

@@ -12,7 +12,7 @@ import { RARITIES, RarityChip, rarityOf } from './marketLib';
 import { formatSault, useWallet } from '../wallet/walletLib';
 
 // Карточка предмета: картинка, редкость, серийный номер и тираж
-function ItemCard({ it, footer, onClick }) {
+export function ItemCard({ it, footer, onClick }) {
   const r = rarityOf(it.rarity);
   return (
     <Box sx={{ borderRadius: '18px', overflow: 'hidden', bgcolor: (t) => t.m3.surface1, border: '1px solid', borderColor: `${r.color}55`, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -30,7 +30,7 @@ function ItemCard({ it, footer, onClick }) {
     </Box>
   );
 }
-const Grid = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.25 }}>{children}</Box>;
+export const Grid = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.25 }}>{children}</Box>;
 
 function Market({ wallet, onChanged, onMsg }) {
   const [search, setSearch] = useState('');

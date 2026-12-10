@@ -16,6 +16,7 @@ import { useAppearance } from '../../theme/ThemeProvider';
 import { accentPresets } from '../../theme/accentPresets';
 import { WALLPAPERS, wallpaperCss, fileToWallpaper } from '../../theme/wallpapers';
 import useBubbleSx from '../../theme/useBubble';
+import { NOSTALGIA_WALLPAPERS, nostalgiaWallpaper } from '../../theme/nostalgiaTokens';
 
 import Stack from '../../components/common/Stack';
 function Block({ title, children }) {
@@ -190,12 +191,32 @@ export default function AppearanceSettings() {
         >
           <ToggleButton value="ios">iOS</ToggleButton>
           <ToggleButton value="material">Material 3</ToggleButton>
+          <ToggleButton value="nostalgia" data-testid="style-nostalgia">Nostalgia</ToggleButton>
         </ToggleButtonGroup>
         <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
           iOS-раскладка (нижняя панель вкладок, сгруппированные списки) включается на телефоне.
           Цвета и шрифты меняются везде, на компьютере раскладка остаётся прежней.
+          Nostalgia — стиль Frutiger Aero (Windows 7 Aero, Aqua, Windows XP): на телефоне это глянцевая тема,
+          а на компьютере весь сайт превращается в старый форум с окнами для чатов.
         </Typography>
       </Block>
+
+      {a.uiStyle === 'nostalgia' && (
+        <Block title="Обои Nostalgia">
+          <Box sx={{ display: 'flex', gap: 1.25 }}>
+            {NOSTALGIA_WALLPAPERS.map((w) => (
+              <ButtonBase key={w.id} onClick={() => a.setNostalgiaWallpaper(w.id)} aria-label={`Обои ${w.name}`} data-testid={`nost-wall-${w.id}`} sx={{ flex: 1, flexDirection: 'column', gap: 0.5 }}>
+                <Box sx={{ width: '100%', height: 72, borderRadius: '6px', background: nostalgiaWallpaper(w.id), border: '2px solid', borderColor: a.nostalgiaWallpaper === w.id ? 'primary.main' : 'divider', position: 'relative' }}>
+                  {a.nostalgiaWallpaper === w.id && (
+                    <Box sx={{ position: 'absolute', bottom: 4, right: 4, width: 20, height: 20, borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><CheckRoundedIcon sx={{ fontSize: 14 }} /></Box>
+                  )}
+                </Box>
+                <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{w.name}</Typography>
+              </ButtonBase>
+            ))}
+          </Box>
+        </Block>
+      )}
 
       <Button color="error" onClick={a.reset} sx={{ display: 'block', mx: 'auto' }}>Сбросить оформление</Button>
     </Box>
