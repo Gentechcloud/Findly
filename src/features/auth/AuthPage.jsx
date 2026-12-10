@@ -21,7 +21,7 @@ import Waveform from '../../components/common/Waveform';
 import Stack from '../../components/common/Stack';
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 
-export default function AuthPage({ onAuthed }) {
+export default function AuthPage({ onAuthed, onCancel }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [showPassword, setShowPassword] = useState(false);
@@ -120,6 +120,7 @@ export default function AuthPage({ onAuthed }) {
       if (data.session) {
         onAuthed?.();
       } else {
+        // В Supabase включено «Confirm email»: без подтверждения входить нельзя. Отключите этот пункт (см. README), тогда вход будет сразу.
         setInfo('Регистрация прошла успешно! Проверьте почту, чтобы подтвердить аккаунт, затем войдите.');
         setMode('login');
       }
@@ -188,6 +189,7 @@ export default function AuthPage({ onAuthed }) {
               ))}
             </Stack>
 
+            {onCancel && <Button onClick={onCancel} sx={{ mb: 1.5 }} data-testid="auth-cancel">← Назад к текущему аккаунту</Button>}
             {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }}>{error}</Alert>}
             {info && <Alert severity="success" sx={{ mb: 2, borderRadius: 3 }}>{info}</Alert>}
 

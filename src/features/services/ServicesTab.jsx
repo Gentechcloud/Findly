@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Box, Typography, ButtonBase } from '@mui/material';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
+import RssFeedRoundedIcon from '@mui/icons-material/RssFeedRounded';
 import MarketDialog from '../market/MarketDialog';
+import RssDialog from '../rss/RssDialog';
 
 // Вкладка «Сервисы»: сюда добавляются дополнительные возможности Findly. Пока — торговая площадка.
 export const SERVICES = [
   { id: 'market', title: 'Торговая площадка', hint: 'Предметы, обмены, рынок за Sault', icon: <StorefrontRoundedIcon />, color: '#F59E0B' },
+  { id: 'rss', title: 'Новости (RSS)', hint: 'Ваши ленты в одном месте', icon: <RssFeedRoundedIcon />, color: '#EF6C00' },
 ];
 
-export default function ServicesTab({ compact }) {
+export default function ServicesTab({ compact, userId, onOpen }) {
   const [open, setOpen] = useState(null);
   return (
     <Box sx={{ width: '100%', maxWidth: 720, mx: 'auto', p: compact ? 1.5 : 0 }}>
@@ -17,7 +20,7 @@ export default function ServicesTab({ compact }) {
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 1.5 }}>
         {SERVICES.map((s) => (
           <ButtonBase
-            key={s.id} onClick={() => setOpen(s.id)} aria-label={s.title} data-testid={`service-${s.id}`}
+            key={s.id} onClick={() => (onOpen ? onOpen(s.id) : setOpen(s.id))} aria-label={s.title} data-testid={`service-${s.id}`}
             sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1.25, p: 2, borderRadius: '20px', textAlign: 'left', bgcolor: (t) => t.m3.groupedItem, border: '1px solid', borderColor: 'divider', minHeight: 130 }}
           >
             <Box sx={{ width: 48, height: 48, borderRadius: '14px', bgcolor: s.color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{s.icon}</Box>
@@ -28,7 +31,8 @@ export default function ServicesTab({ compact }) {
           </ButtonBase>
         ))}
       </Box>
-      <MarketDialog open={open === 'market'} onClose={() => setOpen(null)} />
+      {!onOpen && <MarketDialog open={open === 'market'} onClose={() => setOpen(null)} />}
+      {!onOpen && <RssDialog open={open === 'rss'} onClose={() => setOpen(null)} userId={userId} />}
     </Box>
   );
 }

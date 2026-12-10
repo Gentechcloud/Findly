@@ -16,16 +16,18 @@ import { RequestsList } from '../wallet/WalletDialog';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import { useBackHandler } from '../../native';
+import { VerifyLetter } from '../auth/VerifyEmail';
 
 import Stack from '../../components/common/Stack';
-export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }) {
+export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged, profile, onVerify, fullOpen: fullOpenProp, onFullClose }) {
   const [incoming, setIncoming] = useState([]);
   const [responses, setResponses] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [invites, setInvites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState([]);
-  const [fullOpen, setFullOpen] = useState(false);
+  const [fullOpenState, setFullOpen] = useState(false);
+  const fullOpen = fullOpenState || !!fullOpenProp;
   const openedAt = useRef(0);
   useBackHandler(!!anchorEl, onClose);
   useEffect(() => { if (anchorEl) openedAt.current = Date.now(); }, [anchorEl]);
@@ -124,6 +126,7 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
     >
       <Box sx={{ p: 2 }}>
         <Typography variant="titleMedium" gutterBottom>Mail</Typography>
+        <VerifyLetter profile={profile} onVerify={() => { onClose(); onVerify?.(); }} />
 
         {loading ? (
           <Box sx={{ py: 3, display: 'flex', justifyContent: 'center' }}><CircularProgress size={22} /></Box>
@@ -180,13 +183,13 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged }
         <Button size="small" onClick={() => { onClose(); setFullOpen(true); }} sx={{ mt: 1.5 }}>Вся почта</Button>
       </Box>
     </Popover>
-    <MailInbox open={fullOpen} onClose={() => setFullOpen(false)} myId={myId} />
+    <MailInbox open={fullOpen} onClose={() => { setFullOpen(false); onFullClose?.(); }} myId={myId} profile={profile} onVerify={onVerify} />
     </>
   );
 }
 
 // Вся почта: всё, что пришло, с возможностью удалять (пригодится для торговой площадки и счетов)
-function MailInbox({ open, onClose, myId }) {
+export function MailInbox({ open, onClose, myId, profile, onVerify }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const [items, setItems] = useState(null);
   const [invoices, setInvoices] = useState([]);
@@ -218,8 +221,9 @@ function MailInbox({ open, onClose, myId }) {
       </Box>
       <Box sx={{ px: 2, pb: 3, overflowY: 'auto', flex: 1 }}>
         {items === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+        <VerifyLetter profile={profile} onVerify={onVerify} />
         {invoices.length > 0 && <Box sx={{ mb: 2 }}><RequestsList items={invoices} onChanged={load} /></Box>}
-        {items && items.length === 0 && invoices.length === 0 && <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>Писем нет.</Typography>}
+        {items && items.length === 0 && invoices.length === 0 && profile?.email_verified !== false && <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>Писем нет.</Typography>}
         <Stack spacing={0.5}>
           {items?.map((n) => (
             <Box key={n.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>

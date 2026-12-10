@@ -46,6 +46,8 @@ import {
   Divider,
   ButtonBase,
 } from '@mui/material';
+import ShortcutRoundedIcon from '@mui/icons-material/ShortcutRounded';
+import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import ReplyRoundedIcon from '@mui/icons-material/ReplyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded';
@@ -138,7 +140,7 @@ export function MessageContent({ message, mine, textSize }) {
 export default function MessageBubble({
   message, mine, reply, onJumpTo, status, highlight, senderName, senderVerified, senderBadge, senderSeed, variant = 'bubble', footer,
   canReply = true, canModerate = false,
-  onReply, onEdit, onDeleteForMe, onDeleteForEveryone, onModDelete, onDownloadTxt,
+  onReply, onEdit, onDeleteForMe, onDeleteForEveryone, onModDelete, onDownloadTxt, onForward, onSaveFavorite,
 }) {
   const bubbleSx = useBubbleSx(mine);
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -200,6 +202,12 @@ export default function MessageBubble({
           </Typography>
         )}
 
+        {message.fwd_from_name && (
+          <Typography data-testid="fwd-label" sx={{ fontSize: 12.5, fontWeight: 600, fontStyle: 'italic', mb: 0.5, color: mine ? 'inherit' : 'primary.main', opacity: 0.95 }}>
+            ↪ Переслано от {message.fwd_from_name}
+          </Typography>
+        )}
+
         {reply && (
           <Box
             onClick={(e) => { e.stopPropagation(); onJumpTo?.(reply.id); }}
@@ -249,6 +257,14 @@ export default function MessageBubble({
             <ListItemText>Ответить</ListItemText>
           </MenuItem>
         )}
+        <MenuItem onClick={() => { onForward?.(message); closeMenu(); }}>
+          <ListItemIcon><ShortcutRoundedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText>Переслать</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => { onSaveFavorite?.(message); closeMenu(); }}>
+          <ListItemIcon><BookmarkAddOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText>В избранное</ListItemText>
+        </MenuItem>
         {mine && message.message_type === 'text' && (
           <MenuItem onClick={() => { setEditValue(message.content); setEditing(true); closeMenu(); }}>
             <ListItemIcon><EditRoundedIcon fontSize="small" /></ListItemIcon>

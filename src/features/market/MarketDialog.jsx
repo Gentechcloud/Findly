@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dialog, Box, Typography, IconButton, Button, ButtonBase, Tabs, Tab, TextField, Chip, Alert, CircularProgress, useMediaQuery, MenuItem,
   DialogTitle, DialogContent, DialogActions,
@@ -8,6 +8,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { supabase } from '../../lib/supabaseClient';
 import { useBackHandler } from '../../native';
 import Stack from '../../components/common/Stack';
+import { ThemeProvider, createTheme, useTheme } from '@mui/material/styles';
 import { RARITIES, RarityChip, rarityOf } from './marketLib';
 import { formatSault, useWallet } from '../wallet/walletLib';
 
@@ -32,52 +33,174 @@ export function ItemCard({ it, footer, onClick }) {
 }
 export const Grid = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.25 }}>{children}</Box>;
 
-function Market({ wallet, onChanged, onMsg }) {
-  const [search, setSearch] = useState('');
-  const [rarity, setRarity] = useState('');
-  const [sort, setSort] = useState('new');
-  const [rows, setRows] = useState(null);
+// Палитра «биржи» (Binance) + «торговой площадки» (Steam)
+export const EX = { bg: '#0B0E11', panel: '#161A1E', panel2: '#1E2329', line: '#2B3139', text: '#EAECEF', dim: '#848E9C', yellow: '#F0B90B', up: '#0ECB81', down: '#F6465D' };
+
+function Stat({ label, value, color }) {
+  return (
+    <Box sx={{ flex: 1, minWidth: 110 }}>
+      <Typography sx={{ fontSize: 11.5, color: EX.dim }}>{label}</Typography>
+      <Typography sx={{ fontSize: 17, fontWeight: 700, color: color || EX.text, fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
+    </Box>
+  );
+}
+
+// Страница предмета: стакан продаж (по ценовым уровням) и список лотов
+function ItemMarket({ group, wallet, onBack, onChanged, onMsg }) {
+  const [lots, setLots] = useState(null);
+  const [level, setLevel] = useState(null);
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('market_search', { p_search: search || null, p_rarity: rarity || null, p_sort: sort, p_limit: 60, p_offset: 0 });
-    if (error) onMsg({ error: error.message }); else setRows(data || []);
-  }, [search, rarity, sort]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const t = setTimeout(load, search ? 300 : 0); return () => clearTimeout(t); }, [load, search]);
+    const { data, error } = await supabase.rpc('market_search', { p_search: group.name, p_rarity: null, p_sort: 'price_asc', p_limit: 100, p_offset: 0 });
+    if (error) { onMsg({ error: error.message }); return; }
+    setLots((data || []).filter((l) => l.item_id === group.item_id));
+  }, [group.item_id, group.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
 
   async function buy(l) {
     const { error } = await supabase.rpc('buy_listing', { p_listing: l.listing_id });
     if (error) { onMsg({ error: error.message }); return; }
-    onMsg({ ok: `Куплено: ${l.name}` }); load(); onChanged();
+    onMsg({ ok: `Куплено: ${l.name} #${l.serial}` }); load(); onChanged();
   }
+
+  const r = rarityOf(group.rarity);
+  const levels = [];
+  (lots || []).forEach((l) => { const x = levels.find((v) => v.price === Number(l.price)); if (x) x.qty += 1; else levels.push({ price: Number(l.price), qty: 1 }); });
+  let cum = 0; levels.forEach((v) => { cum += v.qty; v.cum = cum; });
+  const maxCum = cum || 1;
+  const best = lots?.[0];
+  const shown = (lots || []).filter((l) => level == null || Number(l.price) === level);
+  const prices = (lots || []).map((l) => Number(l.price));
+  const avg = prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : 0;
+
+  return (
+    <Box data-testid="item-market">
+      <Button onClick={onBack} size="small" sx={{ color: EX.dim, mb: 1 }}>← К списку</Button>
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', p: 1.5, borderRadius: '8px', bgcolor: EX.panel2, border: `1px solid ${EX.line}`, mb: 1.5, flexWrap: 'wrap' }}>
+        <Box component="img" src={group.image_url} alt="" sx={{ width: 84, height: 84, objectFit: 'contain', borderRadius: '8px', bgcolor: EX.bg, border: `1px solid ${r.color}88` }} />
+        <Box sx={{ flex: 1, minWidth: 160 }}>
+          <Typography sx={{ fontSize: 20, fontWeight: 700, color: r.color }}>{group.name}</Typography>
+          <Box sx={{ mt: 0.5, display: 'flex', gap: 1, alignItems: 'center' }}><RarityChip rarity={group.rarity} /><Typography sx={{ fontSize: 12.5, color: EX.dim }}>Тираж {group.edition_size}</Typography></Box>
+        </Box>
+        <Stat label="Лучшая цена" value={best ? `${formatSault(best.price)} Sault` : '—'} color={EX.up} />
+        <Stat label="Средняя" value={avg ? `${formatSault(avg)}` : '—'} />
+        <Stat label="Лотов" value={lots?.length ?? '…'} />
+        <Button variant="contained" disabled={!best || !wallet || wallet.balance < best.price} onClick={() => buy(best)} sx={{ bgcolor: EX.up, color: '#0B0E11', fontWeight: 700, '&:hover': { bgcolor: EX.up, filter: 'brightness(1.1)' }, '&.Mui-disabled': { bgcolor: EX.line, color: EX.dim } }}>
+          Купить дешевле всех
+        </Button>
+      </Box>
+
+      {lots === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+      {lots && (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '340px 1fr' }, gap: 1.5 }}>
+          <Box sx={{ borderRadius: '8px', bgcolor: EX.panel2, border: `1px solid ${EX.line}`, overflow: 'hidden' }}>
+            <Typography sx={{ px: 1.5, py: 1, fontWeight: 700, fontSize: 13.5, borderBottom: `1px solid ${EX.line}` }}>Стакан продаж</Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 60px 70px', px: 1.5, py: 0.5, fontSize: 11.5, color: EX.dim }}><span>Цена (Sault)</span><Box component="span" sx={{ textAlign: 'right' }}>Шт.</Box><Box component="span" sx={{ textAlign: 'right' }}>Всего</Box></Box>
+            {[...levels].reverse().map((v) => (
+              <ButtonBase key={v.price} onClick={() => setLevel(level === v.price ? null : v.price)} aria-label={`Цена ${v.price}`}
+                sx={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 60px 70px', width: '100%', px: 1.5, py: 0.4, fontSize: 13, fontVariantNumeric: 'tabular-nums', textAlign: 'left', outline: level === v.price ? `1px solid ${EX.yellow}` : 'none' }}>
+                <Box sx={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: `${(v.cum / maxCum) * 100}%`, bgcolor: 'rgba(246,70,93,0.14)' }} />
+                <Box component="span" sx={{ position: 'relative', color: EX.down, fontWeight: 600 }}>{formatSault(v.price)}</Box>
+                <Box component="span" sx={{ position: 'relative', textAlign: 'right' }}>{v.qty}</Box>
+                <Box component="span" sx={{ position: 'relative', textAlign: 'right', color: EX.dim }}>{v.cum}</Box>
+              </ButtonBase>
+            ))}
+            {best && <Box sx={{ px: 1.5, py: 1, borderTop: `1px solid ${EX.line}`, borderBottom: `1px solid ${EX.line}`, my: 0.5 }}><Typography sx={{ fontSize: 20, fontWeight: 700, color: EX.up, fontVariantNumeric: 'tabular-nums' }}>{formatSault(best.price)} <Box component="span" sx={{ fontSize: 12, color: EX.dim, fontWeight: 400 }}>лучшая цена</Box></Typography></Box>}
+            {lots.length === 0 && <Typography sx={{ p: 2, color: EX.dim, fontSize: 13 }}>Сейчас этот предмет никто не продаёт.</Typography>}
+          </Box>
+
+          <Box sx={{ borderRadius: '8px', bgcolor: EX.panel2, border: `1px solid ${EX.line}`, overflow: 'hidden' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, py: 1, borderBottom: `1px solid ${EX.line}` }}>
+              <Typography sx={{ fontWeight: 700, fontSize: 13.5, flex: 1 }}>Лоты{level != null ? ` по ${formatSault(level)}` : ''}</Typography>
+              {level != null && <Button size="small" onClick={() => setLevel(null)} sx={{ color: EX.yellow }}>Сбросить</Button>}
+            </Box>
+            {shown.map((l) => (
+              <Box key={l.listing_id} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, borderBottom: `1px solid ${EX.line}` }}>
+                <Typography sx={{ fontSize: 13.5, fontWeight: 600, width: 70 }}>#{l.serial}</Typography>
+                <Typography noWrap sx={{ flex: 1, fontSize: 13, color: EX.dim }}>@{l.seller_username}</Typography>
+                <Typography sx={{ fontSize: 14, fontWeight: 700, color: EX.text, fontVariantNumeric: 'tabular-nums' }}>{formatSault(l.price)}</Typography>
+                <Button size="small" variant="contained" disabled={!wallet || wallet.balance < l.price} onClick={() => buy(l)} sx={{ bgcolor: EX.up, color: '#0B0E11', fontWeight: 700, minWidth: 74, '&:hover': { bgcolor: EX.up }, '&.Mui-disabled': { bgcolor: EX.line, color: EX.dim } }}>Купить</Button>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+function Market({ wallet, onChanged, onMsg }) {
+  const [search, setSearch] = useState('');
+  const [rarity, setRarity] = useState('');
+  const [sort, setSort] = useState('price_asc');
+  const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('market_search', { p_search: search || null, p_rarity: rarity || null, p_sort: sort, p_limit: 100, p_offset: 0 });
+    if (error) onMsg({ error: error.message }); else setRows(data || []);
+  }, [search, rarity, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(load, search ? 300 : 0); return () => clearTimeout(t); }, [load, search]);
+
+  // Лоты одного предмета собираем в одну строку: «от цены» и количество (как на торговой площадке Steam)
+  const groups = [];
+  (rows || []).forEach((l) => {
+    let g = groups.find((x) => x.item_id === l.item_id);
+    if (!g) { g = { item_id: l.item_id, name: l.name, image_url: l.image_url, rarity: l.rarity, edition_size: l.edition_size, count: 0, min: Number(l.price), sum: 0 }; groups.push(g); }
+    g.count += 1; g.sum += Number(l.price); g.min = Math.min(g.min, Number(l.price));
+  });
+  if (sort === 'price_desc') groups.sort((a, b) => b.min - a.min); else if (sort === 'price_asc') groups.sort((a, b) => a.min - b.min);
+  const totalLots = rows?.length || 0;
+  const volume = (rows || []).reduce((a, l) => a + Number(l.price), 0);
+  const cheapest = groups.length ? Math.min(...groups.map((g) => g.min)) : 0;
+
+  if (open) return <ItemMarket group={open} wallet={wallet} onBack={() => { setOpen(null); load(); }} onChanged={onChanged} onMsg={onMsg} />;
+
   return (
     <Box>
-      <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Рынок: с каждой продажи 3% уходит в казну (платит продавец). Официальный магазин — без наценки.</Typography>
+      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', p: 1.5, borderRadius: '8px', bgcolor: EX.panel2, border: `1px solid ${EX.line}`, mb: 1.5 }}>
+        <Stat label="Лотов на рынке" value={totalLots} />
+        <Stat label="Видов предметов" value={groups.length} />
+        <Stat label="Минимальная цена" value={cheapest ? `${formatSault(cheapest)}` : '—'} color={EX.up} />
+        <Stat label="Объём предложений" value={`${formatSault(volume)}`} color={EX.yellow} />
+      </Box>
+      <Typography sx={{ fontSize: 12, color: EX.dim, display: 'block', mb: 1 }}>С каждой продажи 3% уходит в казну (платит продавец). Нажмите на предмет, чтобы увидеть стакан и лоты.</Typography>
       <TextField
         size="small" fullWidth placeholder="Поиск по предметам и продавцам" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ mb: 1 }}
-        slotProps={{ input: { startAdornment: <SearchRoundedIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />, 'aria-label': 'Поиск по рынку' } }}
+        slotProps={{ input: { startAdornment: <SearchRoundedIcon fontSize="small" sx={{ mr: 1, color: EX.dim }} />, 'aria-label': 'Поиск по рынку' } }}
       />
-      <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', overflowX: 'auto', pb: 1, mb: 1 }}>
+      <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', overflowX: 'auto', pb: 1, mb: 0.5 }}>
         <Chip label="Все" onClick={() => setRarity('')} color={rarity === '' ? 'primary' : 'default'} />
         {RARITIES.map((r) => <Chip key={r.id} label={r.label} onClick={() => setRarity(r.id)} color={rarity === r.id ? 'primary' : 'default'} />)}
         <Box sx={{ flex: 1 }} />
         <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value)} sx={{ minWidth: 150 }} aria-label="Сортировка">
-          <MenuItem value="new">Новые</MenuItem><MenuItem value="price_asc">Дешевле</MenuItem><MenuItem value="price_desc">Дороже</MenuItem><MenuItem value="rarity">По редкости</MenuItem>
+          <MenuItem value="price_asc">Дешевле</MenuItem><MenuItem value="price_desc">Дороже</MenuItem><MenuItem value="new">Новые</MenuItem><MenuItem value="rarity">По редкости</MenuItem>
         </TextField>
       </Box>
       {rows === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
-      {rows?.length === 0 && <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>На рынке пока ничего нет.</Typography>}
-      <Grid>
-        {rows?.map((l) => (
-          <ItemCard
-            key={l.listing_id} it={l}
-            footer={(
-              <Stack spacing={0.5}>
-                <Typography variant="bodySmall" color="text.secondary" noWrap>@{l.seller_username}</Typography>
-                <Button size="small" variant="contained" disabled={!wallet || wallet.balance < l.price} onClick={() => buy(l)}>{formatSault(l.price)} Sault</Button>
-              </Stack>
-            )}
-          />
-        ))}
-      </Grid>
+      {rows?.length === 0 && <Typography sx={{ textAlign: 'center', py: 4, color: EX.dim }}>На рынке пока ничего нет.</Typography>}
+      {groups.length > 0 && (
+        <Box sx={{ borderRadius: '8px', overflow: 'hidden', border: `1px solid ${EX.line}` }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 70px 120px', px: 1.5, py: 0.75, bgcolor: EX.panel2, fontSize: 11.5, color: EX.dim, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            <span>Предмет</span><Box component="span" sx={{ textAlign: 'right' }}>Лотов</Box><Box component="span" sx={{ textAlign: 'right' }}>Цена от</Box>
+          </Box>
+          {groups.map((g) => {
+            const r = rarityOf(g.rarity);
+            return (
+              <ButtonBase key={g.item_id} onClick={() => setOpen(g)} aria-label={g.name} data-testid="market-row"
+                sx={{ display: 'grid', gridTemplateColumns: '1fr 70px 120px', width: '100%', alignItems: 'center', px: 1.5, py: 0.75, textAlign: 'left', borderTop: `1px solid ${EX.line}`, bgcolor: EX.panel, '&:hover': { bgcolor: EX.panel2 } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+                  <Box component="img" src={g.image_url} alt="" sx={{ width: 46, height: 46, objectFit: 'contain', borderRadius: '6px', bgcolor: EX.bg, border: `1px solid ${r.color}66`, flexShrink: 0 }} />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography noWrap sx={{ fontWeight: 600, fontSize: 14.5, color: r.color }}>{g.name}</Typography>
+                    <Typography sx={{ fontSize: 11.5, color: EX.dim }}>{r.label} · тираж {g.edition_size}</Typography>
+                  </Box>
+                </Box>
+                <Typography sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{g.count}</Typography>
+                <Typography sx={{ textAlign: 'right', fontWeight: 700, color: EX.up, fontVariantNumeric: 'tabular-nums' }}>{formatSault(g.min)}</Typography>
+              </ButtonBase>
+            );
+          })}
+        </Box>
+      )}
     </Box>
   );
 }
@@ -279,7 +402,7 @@ function TradeComposer({ onClose, onDone, onMsg }) {
 }
 
 // Торговая площадка: рынок игроков, магазин администрации, инвентарь и обмены. Оплата — Sault из кошелька Walt.
-export default function MarketDialog({ open, onClose }) {
+function MarketDialogInner({ open, onClose }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const [tab, setTab] = useState(0);
   const [msg, setMsg] = useState(null);
@@ -290,8 +413,8 @@ export default function MarketDialog({ open, onClose }) {
     <Dialog open={open} onClose={onClose} fullScreen={!isDesktop} fullWidth maxWidth="md">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, pt: 'calc(env(safe-area-inset-top, 0px) + 8px)', pb: 0.5 }}>
         <IconButton onClick={onClose} aria-label="Закрыть"><CloseRoundedIcon /></IconButton>
-        <Typography variant="titleLarge" sx={{ flex: 1 }}>Торговая площадка</Typography>
-        {wallet && <Chip size="small" label={`${formatSault(wallet.balance)} Sault`} />}
+        <Typography variant="titleLarge" sx={{ flex: 1, fontWeight: 800, letterSpacing: 0.3 }}><Box component="span" sx={{ color: EX.yellow }}>Findly</Box> Market</Typography>
+        {wallet && <Chip size="small" label={`Баланс: ${formatSault(wallet.balance)} Sault`} sx={{ bgcolor: EX.panel2, color: EX.up, fontWeight: 700, border: `1px solid ${EX.line}` }} />}
       </Box>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
         <Tab label="Рынок" /><Tab label="Магазин" /><Tab label="Инвентарь" /><Tab label="Обмены" />
@@ -307,4 +430,23 @@ export default function MarketDialog({ open, onClose }) {
       </Box>
     </Dialog>
   );
+}
+
+// Тёмная «биржевая» тема только внутри торговой площадки
+export default function MarketDialog(props) {
+  const outer = useTheme();
+  const theme = useMemo(() => createTheme(outer, {
+    palette: {
+      mode: 'dark', primary: { main: EX.yellow, contrastText: '#0B0E11' }, background: { default: EX.bg, paper: EX.panel }, text: { primary: EX.text, secondary: EX.dim }, divider: EX.line,
+    },
+    m3: { ...outer.m3, surface1: EX.panel2, surface2: EX.panel2, surface3: EX.line, groupedItem: EX.panel2 },
+    components: {
+      MuiDialog: { styleOverrides: { paper: { backgroundImage: 'none', backgroundColor: EX.bg, color: EX.text } } },
+      MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600, '&.Mui-selected': { color: EX.yellow } } } },
+      MuiTabs: { styleOverrides: { indicator: { backgroundColor: EX.yellow } } },
+      MuiButton: { styleOverrides: { root: { borderRadius: 4 } } },
+      MuiChip: { styleOverrides: { root: { borderRadius: 4 } } },
+    },
+  }), [outer]);
+  return <ThemeProvider theme={theme}><MarketDialogInner {...props} /></ThemeProvider>;
 }

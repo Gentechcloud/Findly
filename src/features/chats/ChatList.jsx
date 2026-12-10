@@ -9,6 +9,9 @@ import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import DoneRoundedIcon from '@mui/icons-material/DoneRounded';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
+import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
+import BookmarkRoundedIcon from '@mui/icons-material/BookmarkRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
@@ -38,13 +41,14 @@ function previewFor(m) {
   return m.content;
 }
 
-export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved }) {
-  const [chats, setChats] = useState([]);
+export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved, archive = false, onArchiveBack, dense }) {
+  const [allChats, setAllChats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState(null);       // { x, y, item }
   const [confirm, setConfirm] = useState(null); // item
   const [error, setError] = useState('');
   const loadedOnce = useRef(false);
+  const savedAsked = useRef(false);
   const pressTimer = useRef(null);
   const longPressed = useRef(false);
 
@@ -52,12 +56,19 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
     if (!loadedOnce.current) setLoading(true);
     const { data: myChats } = await supabase
       .from('chat_participants')
-      .select('chat_id, chats:chat_id (id, type, title, avatar_url, description, slow_mode_seconds, comments_enabled)')
+      .select('chat_id, archived, chats:chat_id (id, type, title, avatar_url, description, slow_mode_seconds, comments_enabled)')
       .eq('user_id', myId);
 
+    // «Избранное» есть у каждого: если его ещё нет — создаём
+    if (!(myChats || []).some((c) => c.chats?.type === 'saved') && !savedAsked.current) {
+      savedAsked.current = true;
+      const { data: sid } = await supabase.rpc('get_saved_chat');
+      if (sid) { load(); return; }
+    }
+    const archivedBy = Object.fromEntries((myChats || []).map((c) => [c.chat_id, !!c.archived]));
     const all = (myChats || []).map((c) => c.chats).filter(Boolean);
     const chatIds = all.map((c) => c.id);
-    if (chatIds.length === 0) { setChats([]); setLoading(false); loadedOnce.current = true; return; }
+    if (chatIds.length === 0) { setAllChats([]); setLoading(false); loadedOnce.current = true; return; }
 
     const directIds = all.filter((c) => c.type === 'direct').map((c) => c.id);
     const otherByChat = {};
@@ -88,6 +99,9 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
     const list = all.map((c) => {
       const last = lastByChat[c.id];
+      if (c.type === 'saved') {
+        return { preview: last ? previewFor(last) : 'Сохраняйте сюда сообщения и файлы', lastAt: last?.created_at, mine: false, chat: { id: c.id, type: 'saved', title: 'Избранное' }, title: 'Избранное', saved: true, status: null, archived: archivedBy[c.id] };
+      }
       const mine = !!last && last.sender_id === myId;
       const base = { preview: previewFor(last), lastAt: last?.created_at, mine };
       if (c.type === 'direct') {
@@ -96,14 +110,14 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
           ? (readByChat[c.id] && new Date(readByChat[c.id]) >= new Date(last.created_at) ? 'read' : 'sent') : null;
         return {
           ...base, chat: { id: c.id, type: 'direct', profile: other },
-          title: other ? `${other.first_name || ''} ${other.last_name || ''}`.trim() : '...',
+          title: other ? `${other.first_name || ''} ${other.last_name || ''}`.trim() : '...', archived: archivedBy[c.id],
           avatarUrl: other?.avatar_url, avatarSeed: other?.username, verified: !!other?.is_verified, badge: other?.badge, status,
         };
       }
-      return { ...base, chat: { ...c }, title: c.title, avatarUrl: c.avatar_url, avatarSeed: c.id, kind: c.type, status: null };
-    }).sort((a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0));
+      return { ...base, chat: { ...c }, title: c.title, avatarUrl: c.avatar_url, avatarSeed: c.id, kind: c.type, status: null, archived: archivedBy[c.id] };
+    }).sort((a, b) => (b.saved ? 1 : 0) - (a.saved ? 1 : 0) || new Date(b.lastAt || 0) - new Date(a.lastAt || 0));
 
-    setChats(list);
+    setAllChats(list);
     setLoading(false);
     loadedOnce.current = true;
   }
@@ -135,6 +149,14 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
   });
   const open = (item) => { if (longPressed.current) { longPressed.current = false; return; } onOpenChat(item.chat); };
 
+  async function setArchived(item, value) {
+    setMenu(null); setConfirm(null);
+    const { error: err } = await supabase.rpc('set_chat_archived', { p_chat: item.chat.id, p_archived: value });
+    if (err) { setError(err.message); return; }
+    if (value) onChatRemoved?.(item.chat.id);
+    load();
+  }
+
   async function runConfirm() {
     const item = confirm;
     setConfirm(null);
@@ -149,7 +171,15 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
   if (loading) return <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress size={24} /></Box>;
 
+  const chats = allChats.filter((c) => !!c.archived === !!archive);
+
   if (chats.length === 0) {
+    if (archive) return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography variant="bodyMedium" color="text.secondary">Архив пуст. Чаты попадают сюда через меню чата → «В архив».</Typography>
+        {onArchiveBack && <Button sx={{ mt: 1 }} onClick={onArchiveBack}>Назад к чатам</Button>}
+      </Box>
+    );
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography variant="bodyMedium" color="text.secondary">
@@ -171,11 +201,22 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
     </Stack>
   );
 
+  const Av = ({ c, size }) => (c.saved
+    ? <Box sx={{ width: size, height: size, borderRadius: '50%', bgcolor: 'primary.main', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><BookmarkRoundedIcon sx={{ fontSize: size * 0.5 }} /></Box>
+    : <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={size} />);
+
   const isDirectItem = menu?.item?.chat.type === 'direct';
   const confirmDirect = confirm?.chat.type === 'direct';
 
   return (
     <>
+      {archive && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1, borderBottom: '0.5px solid', borderColor: 'divider' }}>
+          <ArchiveOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+          <Typography sx={{ flex: 1, fontWeight: 700 }}>Архив</Typography>
+          {onArchiveBack && <Button size="small" onClick={onArchiveBack}>Скрыть</Button>}
+        </Box>
+      )}
       {ios ? (
         <Box>
           {chats.map((c, i) => (
@@ -187,7 +228,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
                   bgcolor: c.chat.id === activeChatId ? 'primary.container' : 'transparent', userSelect: 'none', WebkitTouchCallout: 'none',
                 }}
               >
-                <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={54} />
+                <Av c={c} size={54} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Stack direction="row" alignItems="center" spacing={1}>
                     <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
@@ -214,7 +255,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
                 '&.Mui-selected': { bgcolor: 'primary.container' }, '&.Mui-selected:hover': { bgcolor: 'primary.container' },
               }}
             >
-              <FindlyAvatar src={c.avatarUrl} name={c.title || 'Чат'} seed={c.avatarSeed} size={48} />
+              <Av c={c} size={dense ? 40 : 48} />
               <Stack sx={{ minWidth: 0, flex: 1 }}>
                 <Stack direction="row" alignItems="center" spacing={1}>
                   <Stack direction="row" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
@@ -235,10 +276,14 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
         open={!!menu} onClose={() => setMenu(null)} anchorReference="anchorPosition"
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
       >
-        <MenuItem onClick={() => { setConfirm(menu.item); setMenu(null); }} sx={{ color: 'error.main' }}>
+        <MenuItem onClick={() => setArchived(menu.item, !menu.item.archived)}>
+          <ListItemIcon>{menu?.item?.archived ? <UnarchiveOutlinedIcon fontSize="small" /> : <ArchiveOutlinedIcon fontSize="small" />}</ListItemIcon>
+          <ListItemText>{menu?.item?.archived ? 'Вернуть из архива' : 'В архив'}</ListItemText>
+        </MenuItem>
+        {!menu?.item?.saved && <MenuItem onClick={() => { setConfirm(menu.item); setMenu(null); }} sx={{ color: 'error.main' }}>
           <ListItemIcon>{isDirectItem ? <DeleteForeverRoundedIcon fontSize="small" color="error" /> : <LogoutRoundedIcon fontSize="small" color="error" />}</ListItemIcon>
           <ListItemText>{isDirectItem ? 'Удалить чат' : (menu?.item?.chat.type === 'channel' ? 'Покинуть канал' : 'Покинуть группу')}</ListItemText>
-        </MenuItem>
+        </MenuItem>}
       </Menu>
 
       <Dialog open={!!confirm} onClose={() => setConfirm(null)}>
@@ -252,6 +297,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(null)}>Отмена</Button>
+          <Button onClick={() => setArchived(confirm, true)} startIcon={<ArchiveOutlinedIcon />}>В архив</Button>
           <Button color="error" onClick={runConfirm}>{confirmDirect ? 'Удалить у обоих' : 'Покинуть'}</Button>
         </DialogActions>
       </Dialog>

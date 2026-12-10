@@ -23,6 +23,8 @@ import {
 import { useTheme } from '@mui/material/styles';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import BookmarkRoundedIcon from '@mui/icons-material/BookmarkRounded';
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
@@ -46,6 +48,9 @@ import FEdit from '../fedit/FEdit';
 import { ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
 import { isMediaFile, isImageFile, isVideoFile, withType } from '../../lib/mediaKind';
 import AttachSheet from './AttachSheet';
+import Composer, { PlusOrb, usePanelSx } from './Composer';
+import ForwardDialog from './ForwardDialog';
+import { forwardTo, saveToFavorites } from './forwardLib';
 import MusicSendDialog, { trackFileName } from '../music/MusicSendDialog';
 import MediaTray from './MediaTray';
 import StickerPicker from '../stickers/StickerPicker';
@@ -111,7 +116,11 @@ function PostFooter({ up, down, mine, onReact, commentsEnabled, commentCount, on
 
 export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChanged, onLeft }) {
   const theme = useTheme();
+  const panelSx = usePanelSx();
   const ios = theme.appearance.ios && !isDesktop;
+  const isSaved = chat.type === 'saved';
+  const [fwdMsg, setFwdMsg] = useState(null);
+  const [notice, setNotice] = useState('');
   const wallpaper = theme.appearance.wallpaperCss;
   const chatId = chat.id;
   const isDirect = chat.type === 'direct';
@@ -354,6 +363,13 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     return () => { cancelled = true; };
   }, [otherProfile?.id, myId, isDirect]);
 
+  async function archiveChat() {
+    setMenuAnchor(null); setConfirmDelete(false);
+    const { error: err } = await supabase.rpc('set_chat_archived', { p_chat: chatId, p_archived: true });
+    if (err) { setError(err.message); return; }
+    onChatsChanged?.(); onLeft?.();
+  }
+
   async function handleBlock() {
     if (!otherProfile?.id) return;
     await supabase.from('blocked_users').insert({ blocker_id: myId, blocked_id: otherProfile.id });
@@ -474,16 +490,18 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   }
 
   // ---------- шапка ----------
-  const title = isDirect ? (otherProfile ? `${otherProfile.first_name || ''} ${otherProfile.last_name || ''}`.trim() : '...') : meta.title;
+  const title = isSaved ? 'Избранное' : isDirect ? (otherProfile ? `${otherProfile.first_name || ''} ${otherProfile.last_name || ''}`.trim() : '...') : meta.title;
   const online = isDirect && lastSeen !== undefined && lastSeen !== null && isOnline(lastSeen);
-  const subtitle = isDirect
+  const subtitle = isSaved ? 'Сообщения для себя' : isDirect
     ? (lastSeen === undefined ? `@${otherProfile?.username || ''}` : formatLastSeen(lastSeen))
     : `${isChannel ? 'Канал' : 'Группа'}${members.length ? ` · ${members.length} ${isChannel ? 'подписчиков' : 'участников'}` : ''}`;
-  const headerAvatar = (size) => (isDirect
+  const headerAvatar = (size) => (isSaved
+    ? <Box sx={{ width: size, height: size, borderRadius: '50%', bgcolor: 'primary.main', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><BookmarkRoundedIcon sx={{ fontSize: size * 0.5 }} /></Box>
+    : isDirect
     ? <FindlyAvatar src={otherProfile?.avatar_url} name={title} seed={otherProfile?.username} size={size} />
     : <FindlyAvatar src={meta.avatar_url} name={meta.title || 'Чат'} seed={chatId} size={size} />);
   const titleNode = <>{title}{isDirect && otherProfile?.is_verified && <VerifiedBadge badge={otherProfile?.badge} size={15} />}</>;
-  const openHeaderTarget = () => (isDirect ? setProfileOpen(true) : setInfoOpen(true));
+  const openHeaderTarget = () => { if (isSaved) return; if (isDirect) setProfileOpen(true); else setInfoOpen(true); };
 
   // ---------- права на отправку ----------
   let composerState = 'ok';
@@ -543,7 +561,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           {isDirect && otherProfile?.id && (
             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Меню чата"><MoreVertRoundedIcon /></IconButton>
           )}
-          {!isDirect && <IconButton onClick={() => setInfoOpen(true)}><InfoOutlinedIcon /></IconButton>}
+          {!isDirect && !isSaved && <IconButton onClick={() => setInfoOpen(true)}><InfoOutlinedIcon /></IconButton>}
         </Stack>
       )}
 
@@ -584,6 +602,8 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
               onReply: setReplyingTo, onEdit: handleEdit,
               onDeleteForMe: handleDeleteForMe, onDeleteForEveryone: handleDeleteForEveryone,
               onModDelete: handleModDelete, onDownloadTxt: handleDownloadTxt,
+              onForward: setFwdMsg,
+              onSaveFavorite: async (msg) => { const err = await saveToFavorites(msg, myId); if (err) setError(err); else setNotice('Добавлено в Избранное'); },
             };
             const info = isChannel ? reactionInfo(m.id) : null;
             return (
@@ -636,10 +656,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             <Typography sx={{ fontSize: 12, color: 'text.secondary', px: 2, pt: 0.75 }}>{slowHint}</Typography>
           )}
 
-          <Stack
-            component="form" onSubmit={handleSendText} direction="row" alignItems="flex-end" spacing={0.5}
-            sx={{ px: 1, pt: 0.75, pb: !isDesktop ? 'calc(env(safe-area-inset-bottom, 0px) + 8px)' : 1 }}
-          >
+          <Box component="form" onSubmit={handleSendText} sx={{ pb: !isDesktop ? 'calc(env(safe-area-inset-bottom, 0px) + 8px)' : 1 }}>
             <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilePicked} />
             <input ref={galleryRef} type="file" accept="image/*,video/*" multiple hidden onChange={handleFilePicked} data-testid="gallery-input" />
             <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={handleFilePicked} data-testid="photo-input" />
@@ -683,66 +700,50 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
               onCancel={() => setEditingFile(null)}
               onDone={(r) => { setEditingFile(null); sendFile(r.file); }}
             />
-            {!recording && showAttach && (
-              <Tooltip title="Стикеры">
-                <span>
+            <Composer
+              toolsTop={theme.appearance.toolsPosition === 'top'} recording={recording}
+              field={(
+                <>
+                  <InputBase
+                    value={draft} onChange={(e) => setDraft(e.target.value)} multiline maxRows={5} fullWidth
+                    placeholder={uploading ? 'Загрузка вложения...' : (panelSx.style === 'ios' ? 'Сообщение' : 'Написать сообщение...')} disabled={uploading} inputProps={{ 'aria-label': 'Сообщение' }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && isDesktop) { e.preventDefault(); handleSendText(); } }}
+                    sx={{ flex: 1, ...panelSx.field }}
+                  />
                   <IconButton
-                    aria-label="Стикеры" disabled={uploading} sx={{ color: 'text.secondary' }}
-                    onClick={(e) => { setStickersUsed(true); setStickerAnchor(e.currentTarget); }}
+                    type="submit" aria-label="Отправить" disabled={!draft.trim() || uploading}
+                    sx={{
+                      bgcolor: 'primary.main', color: 'primary.contrastText', width: 38, height: 38, '&:hover': { bgcolor: 'primary.main', filter: 'brightness(1.1)' },
+                      '&.Mui-disabled': { bgcolor: 'action.disabledBackground', color: 'action.disabled' },
+                      ...(panelSx.style === 'nostalgia' ? { borderRadius: '5px', border: '1px solid #1d6aa6', backgroundImage: 'linear-gradient(180deg, #8fd5fb, #2f94dc 52%, #1b7fd1)' } : {}),
+                    }}
                   >
-                    <EmojiEmotionsOutlinedIcon />
+                    <SendRoundedIcon fontSize="small" />
                   </IconButton>
-                </span>
-              </Tooltip>
-            )}
-            {!recording && showAttach && (
-              <Tooltip title="Прикрепить фото, видео или файл">
-                <span>
-                  <IconButton aria-label="Прикрепить" onClick={(e) => setAttachAnchor(e.currentTarget)} disabled={uploading} sx={{ color: 'text.secondary' }}>
-                    <AttachFileRoundedIcon />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
-
-            {!recording && (ios ? (
-              <InputBase
-                value={draft} onChange={(e) => setDraft(e.target.value)} multiline maxRows={5} fullWidth
-                placeholder={uploading ? 'Загрузка вложения...' : 'Сообщение'} disabled={uploading}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && isDesktop) { e.preventDefault(); handleSendText(); } }}
-                sx={{
-                  border: '1px solid', borderColor: 'divider', borderRadius: '20px', px: 1.75, py: 0.7, fontSize: 17,
-                  bgcolor: (t) => (t.palette.mode === 'dark' ? '#1C1C1E' : '#FFFFFF'),
-                }}
-              />
-            ) : (
-              <TextField
-                value={draft} onChange={(e) => setDraft(e.target.value)} fullWidth size="small" multiline maxRows={5}
-                placeholder={uploading ? 'Загрузка вложения...' : 'Написать сообщение...'} disabled={uploading}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && isDesktop) { e.preventDefault(); handleSendText(); } }}
-              />
-            ))}
-
-            {draft.trim() ? (
-              <IconButton
-                type="submit" aria-label="Отправить"
-                sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.main' } }}
-              >
-                <SendRoundedIcon />
-              </IconButton>
-            ) : showMic ? (
-              <>
-                {!recording && (
-                  <Tooltip title="Видеосообщение">
-                    <IconButton aria-label="Видеосообщение" onClick={() => setNoteOpen(true)} disabled={uploading} sx={{ color: 'text.secondary' }}><VideocamOutlinedIcon /></IconButton>
-                  </Tooltip>
-                )}
-                <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} onError={setError} />
-              </>
-            ) : (
-              <IconButton disabled aria-label="Отправить"><SendRoundedIcon /></IconButton>
-            )}
-          </Stack>
+                </>
+              )}
+              tools={(
+                <>
+                  {!recording && showAttach && <PlusOrb onClick={(e) => setAttachAnchor(e.currentTarget)} disabled={uploading} />}
+                  {!recording && showAttach && (
+                    <Tooltip title="Стикеры">
+                      <span>
+                        <IconButton aria-label="Стикеры" disabled={uploading} sx={{ color: 'text.secondary' }} onClick={(e) => { setStickersUsed(true); setStickerAnchor(e.currentTarget); }}>
+                          <EmojiEmotionsOutlinedIcon />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  )}
+                  {!recording && showMic && (
+                    <Tooltip title="Видеосообщение">
+                      <IconButton aria-label="Видеосообщение" onClick={() => setNoteOpen(true)} disabled={uploading} sx={{ color: 'text.secondary' }}><VideocamOutlinedIcon /></IconButton>
+                    </Tooltip>
+                  )}
+                  {showMic && <VoiceRecorder onRecorded={handleVoiceRecorded} onRecordingChange={setRecording} onError={setError} />}
+                </>
+              )}
+            />
+          </Box>
         </Box>
       )}
 
@@ -752,7 +753,7 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
           onBlock={handleBlock} blocked={isBlocked}
         />
       )}
-      {!isDirect && (
+      {!isDirect && !isSaved && (
         <GroupInfoPanel
           open={infoOpen} onClose={() => setInfoOpen(false)} chat={meta} members={members} myId={myId}
           onChanged={panelChanged} onLeft={() => { setInfoOpen(false); onChatsChanged?.(); onLeft?.(); }}
@@ -789,6 +790,10 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
               <ListItemIcon><BlockRoundedIcon fontSize="small" color="error" /></ListItemIcon>
               <ListItemText>{isBlocked ? 'Уже заблокирован' : 'Заблокировать'}</ListItemText>
             </MenuItem>
+            <MenuItem onClick={archiveChat}>
+              <ListItemIcon><ArchiveOutlinedIcon fontSize="small" /></ListItemIcon>
+              <ListItemText>В архив</ListItemText>
+            </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setConfirmDelete(true); }} sx={{ color: 'error.main' }}>
               <ListItemIcon><DeleteForeverRoundedIcon fontSize="small" color="error" /></ListItemIcon>
               <ListItemText>Удалить чат</ListItemText>
@@ -803,12 +808,20 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setConfirmDelete(false)}>Отмена</Button>
+              <Button onClick={archiveChat} startIcon={<ArchiveOutlinedIcon />}>В архив</Button>
               <Button color="error" onClick={deleteDirectChat}>Удалить у обоих</Button>
             </DialogActions>
           </Dialog>
         </>
       )}
 
+      <ForwardDialog
+        open={!!fwdMsg} onClose={() => setFwdMsg(null)} myId={myId}
+        onForward={async (ids) => { const err = await forwardTo(ids, fwdMsg, myId); if (err) setError(err); else setNotice('Сообщение переслано'); }}
+      />
+      <Snackbar open={!!notice} autoHideDuration={2500} onClose={() => setNotice('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert severity="success" onClose={() => setNotice('')} sx={{ borderRadius: 4 }}>{notice}</Alert>
+      </Snackbar>
       <Snackbar open={!!error} autoHideDuration={6000} onClose={() => setError('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setError('')} sx={{ borderRadius: 4 }}>{error}</Alert>
       </Snackbar>
