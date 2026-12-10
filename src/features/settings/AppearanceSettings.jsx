@@ -175,6 +175,16 @@ export default function AppearanceSettings() {
         </Box>
       </Block>
 
+      <Block title="Панель ввода сообщения">
+        <ToggleButtonGroup exclusive fullWidth size="small" value={a.toolsPosition || 'bottom'} onChange={(_, v) => v && a.setToolsPosition(v)}>
+          <ToggleButton value="bottom" data-testid="tools-bottom">Инструменты снизу</ToggleButton>
+          <ToggleButton value="top" data-testid="tools-top">Инструменты сверху</ToggleButton>
+        </ToggleButtonGroup>
+        <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
+          Две мини-панели: поле ввода с отправкой и панель «+», стикеры, видеосообщение, голос. Меняйте их местами.
+        </Typography>
+      </Block>
+
       <Block title="Скругление сообщений">
         <Stack direction="row" alignItems="center" spacing={2}>
           <Box sx={{ width: 22, height: 14, border: '2px solid', borderColor: 'text.secondary', borderRadius: '2px' }} />

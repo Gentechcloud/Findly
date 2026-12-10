@@ -59,6 +59,10 @@ import IosSettings from './features/settings/IosSettings';
 import ProfileTab from './features/profile/ProfileTab';
 import ServicesTab from './features/services/ServicesTab';
 import NostalgiaDesktop from './features/nostalgia/NostalgiaDesktop';
+import WinMobile from './features/nostalgia/WinMobile';
+import AccountSwitcher from './features/accounts/AccountSwitcher';
+import { VerifyBanner, VerifyEmailDialog } from './features/auth/VerifyEmail';
+import { makeTripleTap } from './lib/tripleTap';
 import { registerBackButton, useBackHandler } from './native';
 
 import Stack from './components/common/Stack';
@@ -107,7 +111,7 @@ function NavRail({ value, onChange }) {
   );
 }
 
-export default function MainShell({ session, profile, onLogout, onProfileRefresh }) {
+export default function MainShell({ session, profile, onLogout, onProfileRefresh, accounts = [], onSwitchAccount, onAddAccount, onLogoutAccount }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const theme = useTheme();
   const iosMobile = theme.appearance.ios && !isDesktop;
@@ -131,6 +135,13 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const [adminOpen, setAdminOpen] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [mailFull, setMailFull] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  // Архив скрыт: открывается тремя быстрыми нажатиями на «Чаты»
+  const tap3 = useRef(makeTripleTap(() => setArchiveOpen((v) => !v))).current;
+  const changeNav = (i) => { if (i === 0) tap3(); setNav(i); };
 
   const checkAdmin = useCallback(async () => {
     const { data } = await supabase.rpc('is_admin');
@@ -233,6 +244,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const chatListEl = (
     <ChatList
       myId={myId} activeChatId={activeChat?.id} onOpenChat={openChat} refreshKey={chatListRefresh} ios={iosMobile}
+      archive={archiveOpen} onArchiveBack={() => setArchiveOpen(false)}
       onChatRemoved={(id) => setActiveChat((cur) => (cur?.id === id ? null : cur))}
     />
   );
@@ -250,12 +262,22 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     />
   );
   const profileEl = (
-    <ProfileTab profile={profile} username={username} onLogout={onLogout} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
+    <ProfileTab profile={profile} username={username} onLogout={onLogout} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
   );
+
+  const verifyBanner = <VerifyBanner profile={profile} onMore={() => setMailFull(true)} />;
 
   const dialogs = (
     <>
-      <MailCenter myId={myId} anchorEl={mailAnchor} onClose={() => setMailAnchor(null)} onFriendsChanged={friendsChanged} />
+      <MailCenter
+        myId={myId} anchorEl={mailAnchor} onClose={() => setMailAnchor(null)} onFriendsChanged={friendsChanged}
+        profile={profile} onVerify={() => setVerifyOpen(true)} fullOpen={mailFull} onFullClose={() => setMailFull(false)}
+      />
+      <VerifyEmailDialog open={verifyOpen} onClose={() => setVerifyOpen(false)} email={session.user.email} onVerified={onProfileRefresh} />
+      <AccountSwitcher
+        open={accountsOpen} onClose={() => setAccountsOpen(false)} accounts={accounts} currentId={myId}
+        onSwitch={onSwitchAccount} onAdd={onAddAccount} onLogoutAccount={onLogoutAccount}
+      />
 
       <Menu anchorEl={plusAnchor} open={!!plusAnchor} onClose={() => setPlusAnchor(null)}>
         <MenuItem onClick={() => { setPlusAnchor(null); setCreateKind('group'); }}>
@@ -303,18 +325,49 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     />
   );
 
-  // ======================= Nostalgia на ПК: весь сайт — старый форум Frutiger Aero, чаты открываются окнами =======================
+  // ======================= Nostalgia на ПК: рабочий стол форума Frutiger Aero с мини-окнами =======================
   if (theme.appearance.nostalgia && isDesktop) {
     return (
       <>
         <NostalgiaDesktop
-          nav={nav} setNav={setNav} myId={myId} profile={profile} username={username} fullName={fullName} onLogout={onLogout}
-          chatListEl={chatListEl} friendsEl={friendsEl} servicesEl={<ServicesTab />} settingsEl={settingsEl} profileEl={profileEl}
+          nav={nav} setNav={setNav} myId={myId} userId={myId} profile={profile} username={username} fullName={fullName} onLogout={onLogout}
+          onOpenAccounts={() => setAccountsOpen(true)} walletName={fullName}
+          chatListEl={chatListEl} friendsEl={friendsEl} settingsEl={settingsEl} profileEl={profileEl}
           findlineEl={<Findline myId={myId} onOpenChat={openChatFromFindline} onFriendsChanged={friendsChanged} onError={setSnackbar} />}
-          bellEl={<Tooltip title="Mail — центр уведомлений">{bell(24)}</Tooltip>}
           plusEl={<Tooltip title="Создать группу или канал">{plusButton}</Tooltip>}
           activeChat={activeChat} onActiveHandled={() => setActiveChat(null)} onChatsChanged={bumpChats}
+          onChatsTitleTap={tap3} onVerify={() => setVerifyOpen(true)} topEl={verifyBanner}
         />
+        {dialogs}
+        <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
+        <NotificationPrompt myId={myId} profile={profile} />
+      </>
+    );
+  }
+
+  // ======================= Nostalgia на телефоне: стиль Windows Mobile =======================
+  if (theme.appearance.nostalgia && !isDesktop) {
+    return (
+      <>
+        <WinMobile
+          nav={nav} setNav={setNav} onChatsTitleTap={tap3} chatOpen={nav === 0 && !!activeChat} chatEl={chatWindowEl}
+          sections={{
+            0: chatListEl,
+            1: friendsEl,
+            2: <ServicesTab compact userId={myId} />,
+            3: <IosSettings
+              profile={profile} username={username} email={session.user.email} myId={myId}
+              onProfileRefresh={onProfileRefresh} onLogout={onLogout}
+              onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(4)}
+              isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
+            />,
+            4: <Box sx={{ p: 2 }}>{profileEl}</Box>,
+          }}
+          profile={profile} fullName={fullName} hasUnread={hasUnread} onOpenMail={() => setMailFull(true)}
+          onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length} archiveOpen={archiveOpen} onToggleArchive={() => setArchiveOpen(false)} userId={myId}
+        >
+          {verifyBanner}
+        </WinMobile>
         {dialogs}
         <DeepLinkHandler onOpenChatById={openChatById} onChatsChanged={bumpChats} />
         <NotificationPrompt myId={myId} profile={profile} />
@@ -328,6 +381,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh', minWidth: 0, bgcolor: 'background.default', background: (t) => t.m3.glass?.backdrop, backgroundAttachment: 'fixed' }}>
         <Box sx={{ pt: 'env(safe-area-inset-top, 0px)', flexShrink: 0 }}><PlayerBar /></Box>
+        {verifyBanner}
         <PlayerOverlays />
         {chatOpen ? chatWindowEl : (
           <>
@@ -353,7 +407,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
               {nav === 2 && (
                 <>
                   <IosHeader title="Сервисы" right={bell(26)} />
-                  <Box sx={{ flex: 1, overflowY: 'auto' }}><ServicesTab compact /></Box>
+                  <Box sx={{ flex: 1, overflowY: 'auto' }}><ServicesTab compact userId={myId} /></Box>
                 </>
               )}
               {nav === 3 && (
@@ -371,7 +425,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 </>
               )}
             </Box>
-            <IosTabBar items={IOS_TABS.map((t, i) => (i === 0 && hasUnread ? { ...t, dot: true } : t))} value={nav} onChange={setNav} />
+            <IosTabBar items={IOS_TABS.map((t, i) => (i === 0 && hasUnread ? { ...t, dot: true } : t))} value={nav} onChange={changeNav} />
           </>
         )}
         {dialogs}
@@ -386,9 +440,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
   return (
     <Box sx={{ display: 'flex', height: '100dvh', bgcolor: 'background.default' }}>
-      {isDesktop && <NavRail value={nav} onChange={setNav} />}
+      {isDesktop && <NavRail value={nav} onChange={changeNav} />}
 
       <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        {verifyBanner}
         <PlayerBar />
         <PlayerOverlays />
         {!(hideBottomNav) && (
@@ -437,7 +492,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
               </>
             )}
             {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{friendsEl}</Box>}
-            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}><ServicesTab /></Box>}
+            {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}><ServicesTab userId={myId} /></Box>}
             {nav === 3 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
             {nav === 4 && (
               <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
@@ -454,7 +509,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             sx={{ bgcolor: (t) => t.m3.surface2, pb: 'env(safe-area-inset-bottom, 0px)', borderTop: '1px solid', borderColor: 'divider', flexShrink: 0 }}
           >
             <BottomNavigation
-              value={nav} onChange={(e, v) => setNav(v)} showLabels
+              value={nav} onChange={(e, v) => changeNav(v)} showLabels
               sx={{
                 height: 72, bgcolor: 'transparent', alignItems: 'flex-start', pt: 1.25,
                 '& .MuiBottomNavigationAction-root': { minWidth: 0, maxWidth: 'none', pt: 0, color: 'text.secondary', gap: 0.5 },

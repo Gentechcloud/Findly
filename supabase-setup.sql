@@ -2179,7 +2179,7 @@ grant execute on function public.add_sticker_pack(text) to authenticated;
 -- Стикер как тип сообщения
 alter table public.messages drop constraint if exists messages_message_type_check;
 alter table public.messages add constraint messages_message_type_check
-  check (message_type in ('text', 'voice', 'image', 'video', 'file', 'sticker'));
+  check (message_type in ('text', 'voice', 'image', 'video', 'file', 'sticker', 'video_note'));
 alter table public.messages add column if not exists sticker_id uuid references public.stickers (id) on delete set null;
 alter table public.messages add column if not exists sticker_sound_url text;
 alter table public.messages add column if not exists sticker_sound_start real;
@@ -3096,3 +3096,101 @@ end $$;
 
 
 notify pgrst, 'reload schema';
+
+
+-- ============================================================
+-- v1.5: архив чатов, «Избранное», пересылка, подтверждение почты
+-- ============================================================
+
+-- 1) Архив: у каждого участника своя пометка (скрывает чат из общего списка только у него)
+alter table public.chat_participants add column if not exists archived boolean not null default false;
+
+create or replace function public.set_chat_archived(p_chat uuid, p_archived boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.chat_participants set archived = p_archived where chat_id = p_chat and user_id = auth.uid();
+end; $$;
+grant execute on function public.set_chat_archived(uuid, boolean) to authenticated;
+
+-- 2) «Избранное»: личный чат, в котором только вы
+alter table public.chats drop constraint if exists chats_type_check;
+alter table public.chats add constraint chats_type_check check (type in ('direct', 'group', 'channel', 'saved'));
+
+create or replace function public.get_saved_chat()
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); cid uuid;
+begin
+  if me is null then raise exception 'Нужно войти'; end if;
+  select c.id into cid from public.chats c
+    join public.chat_participants p on p.chat_id = c.id and p.user_id = me
+    where c.type = 'saved' and c.created_by = me limit 1;
+  if cid is null then
+    insert into public.chats (type, title, created_by) values ('saved', 'Избранное', me) returning id into cid;
+    insert into public.chat_participants (chat_id, user_id) values (cid, me);
+  end if;
+  return cid;
+end; $$;
+grant execute on function public.get_saved_chat() to authenticated;
+
+-- 3) Пересылка: помним, чьё исходное сообщение
+alter table public.messages add column if not exists fwd_from_id uuid;
+alter table public.messages add column if not exists fwd_from_name text;
+
+-- 4) Подтверждение почты (не мешает пользоваться аккаунтом, но неподтверждённые удаляются через 7 дней)
+alter table public.profiles add column if not exists email_verified boolean not null default true;  -- у существующих аккаунтов — подтверждено
+alter table public.profiles add column if not exists verify_deadline timestamptz;
+alter table public.profiles alter column email_verified set default false;                            -- у новых — нет
+alter table public.profiles alter column verify_deadline set default (now() + interval '7 days');
+
+-- Подтвердилась ссылкой из письма (если в Supabase включено «Confirm email») — отмечаем сразу
+create or replace function public.on_email_confirmed()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.email_confirmed_at is null and new.email_confirmed_at is not null then
+    update public.profiles set email_verified = true, verify_deadline = null where id = new.id;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists on_auth_email_confirmed on auth.users;
+create trigger on_auth_email_confirmed after update of email_confirmed_at on auth.users
+  for each row execute procedure public.on_email_confirmed();
+
+-- Подтверждение кодом: работает только если вход только что выполнен по одноразовому коду из письма
+create or replace function public.confirm_my_email()
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (
+    select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) a
+    where (a ->> 'method') in ('otp', 'email', 'email/signup', 'magiclink')
+      and coalesce((a ->> 'timestamp')::bigint, 0) > extract(epoch from now())::bigint - 900
+  ) then
+    raise exception 'Код из письма не подтверждён';
+  end if;
+  update public.profiles set email_verified = true, verify_deadline = null where id = auth.uid();
+  return true;
+end; $$;
+grant execute on function public.confirm_my_email() to authenticated;
+
+-- Удаление неподтверждённых аккаунтов по истечении срока
+create or replace function public.purge_unverified_accounts()
+returns integer language plpgsql security definer set search_path = public, auth as $$
+declare n integer;
+begin
+  with gone as (
+    delete from auth.users where id in (
+      select id from public.profiles where email_verified = false and verify_deadline is not null and verify_deadline < now()
+    ) returning 1
+  ) select count(*) into n from gone;
+  return n;
+end; $$;
+revoke all on function public.purge_unverified_accounts() from public, anon, authenticated;
+
+-- Ежедневный запуск (если в проекте включено расширение pg_cron: Database → Extensions → pg_cron)
+do $$
+begin
+  create extension if not exists pg_cron;
+  perform cron.unschedule('findly-purge-unverified') where exists (select 1 from cron.job where jobname = 'findly-purge-unverified');
+  perform cron.schedule('findly-purge-unverified', '17 3 * * *', 'select public.purge_unverified_accounts()');
+exception when others then
+  raise notice 'pg_cron не включён — неподтверждённые аккаунты не будут удаляться автоматически (%).', sqlerrm;
+end $$;

@@ -5,6 +5,7 @@ export const NOSTALGIA_WALLPAPERS = [
   { id: 'aqua', name: 'Aqua' },
   { id: 'aero', name: 'Aero' },
   { id: 'xp', name: 'XP' },
+  { id: 'wm', name: 'Mobile' },
 ];
 
 // Обои нарисованы градиентами (без внешних картинок): вода с пузырями, стекло Windows 7, холм и небо XP
@@ -34,6 +35,12 @@ const WALL = {
     'linear-gradient(180deg, #2a6fd6 0%, #5a9df0 45%, #a9d3fb 72%, #cfe8c0 100%)',
   ].join(','),
 };
+WALL.wm = [
+  'radial-gradient(ellipse 60% 90% at 78% 70%, transparent 0 52%, rgba(255,255,255,0.18) 52.5% 53.5%, transparent 54%)',
+  'radial-gradient(ellipse 70% 100% at 82% 78%, transparent 0 60%, rgba(255,255,255,0.12) 60.5% 61.5%, transparent 62%)',
+  'radial-gradient(ellipse 80% 55% at 12% 0%, rgba(255,255,255,0.25), transparent 65%)',
+  'linear-gradient(180deg, #1c8a1c 0%, #0e6a10 55%, #084d0b 100%)',
+].join(',');
 export const nostalgiaWallpaper = (id) => WALL[id] || WALL.aqua;
 
 export const nostalgiaLight = {

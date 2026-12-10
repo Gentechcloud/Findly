@@ -18,7 +18,8 @@ const DEFAULTS = {
   bubbleRadius: 18,          // скругление сообщений, px
   textSize: 15,              // размер текста в чате, px
   wallpaper: 'none',         // id обоев чата
-  nostalgiaWallpaper: 'aqua', // обои темы Nostalgia: aqua | aero | xp
+  nostalgiaWallpaper: 'aqua', // обои темы Nostalgia: aqua | aero | xp | wm
+  toolsPosition: 'bottom',    // панель инструментов ввода (+, стикеры, кружок, голос): bottom | top
 };
 
 function loadSaved() {
@@ -43,7 +44,7 @@ export const useColorMode = useAppearance; // старое имя оставле
 
 const NOST_FONT = '"Segoe UI", "Frutiger", "Frutiger Linotype", Tahoma, Verdana, "Trebuchet MS", system-ui, sans-serif';
 
-function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall }) {
+function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall, toolsPosition }) {
   const nost = uiStyle === 'nostalgia';
   const ios = uiStyle === 'ios' || nost; // раскладка с нижней панелью вкладок на телефоне — общая для iOS и Nostalgia
   const base = nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
@@ -102,7 +103,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       bubbleOutText: t.onPrimary,
     },
     appearance: {
-      uiStyle, ios, nostalgia: nost, nostalgiaWallpaper: nostWall, bubbleRadius, textSize, wallpaper,
+      uiStyle, ios, nostalgia: nost, nostalgiaWallpaper: nostWall, toolsPosition, bubbleRadius, textSize, wallpaper,
       wallpaperCss: wallpaperCss(wallpaper, mode, customWallpaper),
     },
     shape: { borderRadius: radius.medium },
@@ -217,6 +218,7 @@ export function AppThemeProvider({ children }) {
     setAccent: (accent) => patch({ accent: typeof accent === 'string' ? accent : accent?.primary || null }),
     setUiStyle: (uiStyle) => patch({ uiStyle }),
     setNostalgiaWallpaper: (nostalgiaWallpaper) => patch({ nostalgiaWallpaper }),
+    setToolsPosition: (toolsPosition) => patch({ toolsPosition }),
     setBubbleRadius: (bubbleRadius) => patch({ bubbleRadius }),
     setTextSize: (textSize) => patch({ textSize }),
     setWallpaper: (wallpaper) => patch({ wallpaper }),
