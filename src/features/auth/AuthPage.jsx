@@ -106,7 +106,7 @@ export default function AuthPage({ onAuthed, onCancel }) {
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password: form.password,
-        options: { data: { username } },
+        options: { data: { username }, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL || '/'}` },
       });
       if (signUpError) {
         if (signUpError.message?.toLowerCase().includes('already registered')) {
@@ -117,7 +117,13 @@ export default function AuthPage({ onAuthed, onCancel }) {
         setLoading(false);
         return;
       }
-      if (data.session) {
+      let session = data.session;
+      if (!session) {
+        // Почта подтверждается автоматически (SQL-триггер) — пробуем сразу войти
+        const { data: si } = await supabase.auth.signInWithPassword({ email, password: form.password });
+        session = si?.session || null;
+      }
+      if (session) {
         onAuthed?.();
       } else {
         // В Supabase включено «Confirm email»: без подтверждения входить нельзя. Отключите этот пункт (см. README), тогда вход будет сразу.

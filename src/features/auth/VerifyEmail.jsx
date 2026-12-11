@@ -58,7 +58,7 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
 
   async function sendCode() {
     setError(''); setBusy(true);
-    const { error: err } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    const { error: err } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL || '/'}` } });
     setBusy(false);
     if (err) { setError(/rate|seconds|too many/i.test(err.message) ? 'Слишком часто. Подождите минуту и попробуйте снова.' : err.message); return; }
     setSent(true); setCooldown(60);
@@ -77,6 +77,17 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
     onClose();
   }
 
+  // Если подтвердили ссылкой из письма — проверяем и показываем настоящую причину, если не вышло
+  async function checkLink() {
+    setError(''); setBusy(true);
+    await supabase.auth.refreshSession();
+    const { error: rpcErr } = await supabase.rpc('confirm_my_email');
+    setBusy(false);
+    if (rpcErr) { setError('Пока не подтверждено. Откройте ссылку из письма на этом же устройстве и в этом же браузере, не позже чем через 15 минут после отправки, затем нажмите снова. (' + rpcErr.message + ')'); return; }
+    onVerified?.();
+    onClose();
+  }
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" fullScreen={!isDesktop}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, pt: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}>
@@ -91,12 +102,13 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
           </>
         ) : (
           <>
-            <Typography>Введите код из письма, отправленного на <b>{email}</b>.</Typography>
+            <Typography>Введите код из письма, отправленного на <b>{email}</b>. Если в письме нет кода, просто нажмите ссылку в нём — аккаунт подтвердится сам.</Typography>
             <TextField
               autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000" slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'one-time-code', 'aria-label': 'Код из письма', style: { letterSpacing: 10, fontSize: 28, textAlign: 'center' } } }}
             />
             <Button variant="contained" size="large" onClick={confirm} disabled={busy || code.length !== 6}>{busy ? <CircularProgress size={22} color="inherit" /> : 'Подтвердить'}</Button>
+            <Button variant="outlined" onClick={checkLink} disabled={busy}>Я нажал(а) ссылку из письма</Button>
             <Button onClick={sendCode} disabled={busy || cooldown > 0}>{cooldown > 0 ? `Отправить ещё раз через ${cooldown} с` : 'Отправить ещё раз'}</Button>
           </>
         )}
