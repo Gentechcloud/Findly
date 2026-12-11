@@ -11,6 +11,7 @@ import Stack from '../../components/common/Stack';
 import { ThemeProvider, createTheme, useTheme } from '@mui/material/styles';
 import { RARITIES, RarityChip, rarityOf } from './marketLib';
 import { formatSault, useWallet } from '../wallet/walletLib';
+import ItemTiles from './ItemTiles';
 
 // Карточка предмета: картинка, редкость, серийный номер и тираж
 export function ItemCard({ it, footer, onClick }) {
@@ -262,16 +263,14 @@ function Inventory({ onMsg, onChanged }) {
     <Box>
       {items === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
       {items?.length === 0 && <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>У вас пока нет предметов. Загляните в магазин или на рынок.</Typography>}
-      <Grid>
-        {items?.map((it) => (
-          <ItemCard
-            key={it.copy_id} it={it}
-            footer={it.listing_id
-              ? <Button size="small" color="warning" onClick={() => cancel(it)}>Снять · {formatSault(it.listing_price)}</Button>
-              : <Button size="small" variant="outlined" onClick={() => setSelling(it)}>Продать</Button>}
-          />
-        ))}
-      </Grid>
+      {items?.length > 0 && (
+        <ItemTiles
+          items={items}
+          renderFooter={(it) => (it.listing_id
+            ? <Button size="small" color="warning" onClick={() => cancel(it)}>Снять · {formatSault(it.listing_price)}</Button>
+            : <Button size="small" variant="outlined" onClick={() => setSelling(it)}>Продать</Button>)}
+        />
+      )}
       <Dialog open={!!selling} onClose={() => setSelling(null)} fullWidth maxWidth="xs">
         <DialogTitle>Продать «{selling?.name}»</DialogTitle>
         <DialogContent>

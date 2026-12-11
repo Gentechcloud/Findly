@@ -16,7 +16,7 @@ import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceW
 import Stack from '../../components/common/Stack';
 import PublishPostDialog from './PublishPostDialog';
 import PostViewer from './PostViewer';
-import { ItemCard, Grid as ItemGrid } from '../market/MarketDialog';
+import ItemTiles from '../market/ItemTiles';
 import { Tabs, Tab } from '@mui/material';
 
 function Stat({ value, label }) {
@@ -165,7 +165,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
           {tab === 'items' && (
             items === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
               : items.length === 0 ? <Typography sx={{ textAlign: 'center', color: 'text.secondary', py: 4 }}>{isMe ? 'Предметов пока нет — загляните в Сервисы → Торговая площадка.' : 'Предметов пока нет.'}</Typography>
-                : <Box data-testid="item-grid"><ItemGrid>{items.map((it) => <ItemCard key={it.copy_id} it={it} />)}</ItemGrid></Box>
+                : <Box data-testid="item-grid"><ItemTiles items={items} /></Box>
           )}
         </>
       )}

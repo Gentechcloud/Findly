@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Typography, ButtonBase, IconButton, Tooltip } from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
+import { Box, Typography, ButtonBase, IconButton, Tooltip, Button } from '@mui/material';
 import { useTheme, createTheme, ThemeProvider } from '@mui/material/styles';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import MinimizeRoundedIcon from '@mui/icons-material/MinimizeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
@@ -16,6 +14,7 @@ import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceW
 import RssFeedRoundedIcon from '@mui/icons-material/RssFeedRounded';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import DesktopWindowsRoundedIcon from '@mui/icons-material/DesktopWindowsRounded';
+import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import ChatWindow from '../chats/ChatWindow';
@@ -23,6 +22,8 @@ import { PlayerBar, PlayerOverlays } from '../player/PlayerUI';
 import { nostalgiaWallpaper } from '../../theme/nostalgiaTokens';
 import { MailInbox } from '../friends/MailCenter';
 import WalletDialog from '../wallet/WalletDialog';
+import WalletCard from '../wallet/WalletCard';
+import { useWallet, formatSault } from '../wallet/walletLib';
 import MyMusicDialog from '../music/MyMusicDialog';
 import MarketDialog from '../market/MarketDialog';
 import RssPanel from '../rss/RssPanel';
@@ -51,27 +52,6 @@ const LOOKS = {
 };
 LOOKS.wm = { ...LOOKS.xp, banner: 'linear-gradient(180deg, #3fae3f 0%, #1c8a1c 50%, #0e6a10 100%)', titleBar: 'linear-gradient(180deg,#58c458,#1c8a1c 55%,#0e6a10)', frame: '#0e6a10', frameBorder: '#084d0b', navText: '#0a3d0c' };
 
-// Окна рабочего стола: положение и размер по умолчанию
-const WIN_DEFS = {
-  chats: { title: 'Сообщения', icon: <ForumRoundedIcon fontSize="small" />, x: 14, y: 12, w: 340, h: 540, open: true },
-  wallet: { title: 'Кошелёк Walt', icon: <AccountBalanceWalletRoundedIcon fontSize="small" />, x: 368, y: 12, w: 430, h: 440, open: true },
-  news: { title: 'Новости (RSS)', icon: <RssFeedRoundedIcon fontSize="small" />, x: 812, y: 12, w: 380, h: 440, open: true },
-  music: { title: 'Музыка', icon: <LibraryMusicRoundedIcon fontSize="small" />, x: 368, y: 466, w: 430, h: 310, open: true },
-  mail: { title: 'Mail', icon: <MailRoundedIcon fontSize="small" />, x: 812, y: 466, w: 380, h: 310, open: true },
-  services: { title: 'Сервисы', icon: <AppsRoundedIcon fontSize="small" />, x: 60, y: 60, w: 460, h: 340, open: false },
-  friends: { title: 'Друзья', icon: <PeopleAltRoundedIcon fontSize="small" />, x: 100, y: 80, w: 460, h: 520, open: false },
-  market: { title: 'Торговая площадка', icon: <StorefrontRoundedIcon fontSize="small" />, x: 120, y: 40, w: 820, h: 600, open: false },
-};
-const LAYOUT_KEY = 'findly-nost-layout';
-const TITLE_H = 30;
-
-function loadLayout() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); } catch { /* ignore */ }
-  return Object.fromEntries(Object.entries(WIN_DEFS).map(([id, d]) => [id, { x: d.x, y: d.y, open: d.open, min: false, z: 1, ...(saved[id] || {}) }]));
-}
-
-const chatTitle = (c) => (c.type === 'saved' ? 'Избранное' : c.title || [c.profile?.first_name, c.profile?.last_name].filter(Boolean).join(' ') || (c.profile?.username ? `@${c.profile.username}` : 'Чат'));
 
 // Диалоги внутри окна: «Музыка», «Mail», «Кошелёк», «Торговая площадка» рисуются прямо в окне, а не поверх всего экрана
 function Embed({ children }) {
@@ -92,101 +72,81 @@ function Embed({ children }) {
   );
 }
 
-// Окно: тянется за заголовок, меняет размер за угол, сворачивается в полоску заголовка, закрывается
-function Win({ id, title, icon, look, pos, size, z, min, focused, onFocus, onMove, onClose, onMin, onTitleTap, children, testId }) {
-  const drag = useRef(null);
-  const onDown = (e) => {
-    if (e.target.closest('[data-winbtn]')) return;
-    drag.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onMoveEv = (e) => {
-    const d = drag.current; if (!d) return;
-    onMove({ x: Math.max(-size.w + 90, d.ox + e.clientX - d.sx), y: Math.max(0, d.oy + e.clientY - d.sy) });
-  };
-  const onUp = () => { drag.current = null; };
-  const ctl = (icn, label, onClick, bg) => (
-    <Box component="button" type="button" data-winbtn aria-label={label} onClick={onClick}
-      sx={{ width: 24, height: 22, p: 0, border: '1px solid rgba(0,0,0,0.45)', borderRadius: '4px', background: bg, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6)', '& svg': { fontSize: 15 }, '&:hover': { filter: 'brightness(1.15)' } }}>
-      {icn}
-    </Box>
-  );
+
+// Разделы единственного закреплённого окна вывода
+const VIEWS = [
+  { id: 'home', title: 'Главная', icon: <HomeRoundedIcon fontSize="small" /> },
+  { id: 'wallet', title: 'Кошелёк Walt', icon: <AccountBalanceWalletRoundedIcon fontSize="small" /> },
+  { id: 'news', title: 'Новости (RSS)', icon: <RssFeedRoundedIcon fontSize="small" /> },
+  { id: 'music', title: 'Музыка', icon: <LibraryMusicRoundedIcon fontSize="small" /> },
+  { id: 'mail', title: 'Mail', icon: <MailRoundedIcon fontSize="small" /> },
+  { id: 'friends', title: 'Друзья', icon: <PeopleAltRoundedIcon fontSize="small" /> },
+  { id: 'services', title: 'Сервисы', icon: <AppsRoundedIcon fontSize="small" /> },
+  { id: 'market', title: 'Торговая площадка', icon: <StorefrontRoundedIcon fontSize="small" /> },
+];
+const SERVICE_TO_VIEW = { market: 'market', rss: 'news' };
+const VIEW_KEY = 'findly-nost-view';
+
+const chatTitle = (c) => (c.type === 'saved' ? 'Избранное' : c.title || [c.profile?.first_name, c.profile?.last_name].filter(Boolean).join(' ') || (c.profile?.username ? `@${c.profile.username}` : 'Чат'));
+
+// Главная: баланс карты и действия с валютой + новости — всё на одном экране
+function Home({ userId, walletName, onOpen }) {
+  const { wallet } = useWallet(true);
   return (
-    <Box
-      onPointerDown={onFocus} data-testid={testId || 'window'} data-win={id} role="dialog" aria-label={title}
-      style={min ? { height: TITLE_H + 6 } : undefined}
-      sx={{
-        position: 'absolute', left: pos.x, top: pos.y, width: size.w, height: size.h, minWidth: 260, minHeight: min ? 0 : 200, maxWidth: '100%', zIndex: z,
-        display: 'flex', flexDirection: 'column', resize: min ? 'none' : 'both', overflow: 'hidden',
-        borderRadius: look.radius, border: `1px solid ${look.frameBorder}`, background: look.frame, p: '0 4px 4px',
-        boxShadow: focused ? '0 12px 40px rgba(0,30,80,0.55)' : '0 6px 20px rgba(0,30,80,0.35)', backdropFilter: 'blur(8px)', opacity: focused ? 1 : 0.95,
-      }}
-    >
-      <Box
-        onPointerDown={onDown} onPointerMove={onMoveEv} onPointerUp={onUp} onClick={onTitleTap} onDoubleClick={onMin}
-        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: TITLE_H, mx: '-4px', px: 1, background: look.titleBar, cursor: 'move', userSelect: 'none', touchAction: 'none', flexShrink: 0, color: look.titleText }}
-      >
-        {icon}
-        <Typography noWrap sx={{ flex: 1, fontSize: 13, fontWeight: 700, color: look.titleText, textShadow: look.titleShadow }}>{title}</Typography>
-        {ctl(<MinimizeRoundedIcon />, 'Свернуть', onMin, look.btn)}
-        {ctl(<CloseRoundedIcon />, 'Закрыть', onClose, look.close)}
+    <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { md: 'minmax(300px, 400px) 1fr' }, gap: 1.5, p: 1.5, overflow: 'auto' }} data-testid="home-view">
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+        {wallet ? (
+          <>
+            <WalletCard color={wallet.color} number={wallet.card_number} balance={wallet.balance} name={wallet.card_name || walletName} holder={walletName} compact />
+            <Typography sx={{ textAlign: 'center', fontSize: 20, fontWeight: 800 }}>{formatSault(wallet.balance)} Sault</Typography>
+          </>
+        ) : (
+          <Typography sx={{ color: 'text.secondary', textAlign: 'center', py: 2 }}>{wallet === undefined ? 'Загрузка кошелька…' : 'Кошелёк ещё не создан'}</Typography>
+        )}
+        <Button variant="contained" startIcon={<AccountBalanceWalletRoundedIcon />} onClick={() => onOpen('wallet')} data-testid="home-wallet-actions">Перевести, обменять, счета</Button>
+        <Button variant="outlined" startIcon={<StorefrontRoundedIcon />} onClick={() => onOpen('market')}>Торговая площадка</Button>
       </Box>
-      <Box sx={{ flex: 1, minHeight: 0, display: min ? 'none' : 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: (t) => (t.palette.mode === 'dark' ? '#0B2238' : '#F3FAFF'), border: '1px solid rgba(0,0,0,0.25)' }}>
-        {children}
+      <Box sx={{ minWidth: 0, minHeight: 320, display: 'flex', flexDirection: 'column', border: '1px solid', borderColor: 'divider', borderRadius: '8px', overflow: 'hidden' }}>
+        <RssPanel userId={userId} />
       </Box>
     </Box>
   );
 }
 
-// Рабочий стол форума Frutiger Aero: мини-окна «Сообщения», «Музыка», «Mail», «Кошелёк», «Новости»; чаты открываются отдельными окнами
+// Рабочий стол форума Frutiger Aero: слева закреплён список чатов, справа ОДНО окно вывода — в нём открывается всё остальное
 export default function NostalgiaDesktop({
   nav, setNav, myId, profile, username, fullName, onLogout, onOpenAccounts,
-  chatListEl, friendsEl, settingsEl, profileEl, findlineEl, plusEl, bellUnread,
+  chatListEl, friendsEl, settingsEl, profileEl, findlineEl, plusEl,
   activeChat, onActiveHandled, onChatsChanged, onChatsTitleTap, onVerify, userId, walletName, topEl,
 }) {
   const theme = useTheme();
   const wall = theme.appearance.nostalgiaWallpaper || 'aqua';
   const look = LOOKS[wall] || LOOKS.aqua;
-  const [layout, setLayout] = useState(loadLayout);
-  const [chatWins, setChatWins] = useState([]); // { id, chat, title, pos, min }
-  const [focusId, setFocusId] = useState(null);
-  const zRef = useRef(10);
-  const deskRef = useRef(null);
+  const [view, setView] = useState(() => { try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some((x) => x.id === v) ? v : 'home'; } catch { return 'home'; } });
+  const [chat, setChat] = useState(null);
 
-  useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
+  useEffect(() => { try { localStorage.setItem(VIEW_KEY, view); } catch { /* ignore */ } }, [view]);
+  // Выбранный чат открывается в том же окне вывода
+  useEffect(() => { if (activeChat) { setChat(activeChat); setView('chat'); onActiveHandled?.(); } }, [activeChat, onActiveHandled]);
 
-  const bump = () => { zRef.current += 1; return zRef.current; };
-  const patch = (id, p) => setLayout((l) => ({ ...l, [id]: { ...l[id], ...p } }));
-  const focus = (id) => { setFocusId(id); const z = bump(); if (id.startsWith('chat:')) setChatWins((ws) => ws.map((w) => (w.id === id ? { ...w, z } : w))); else patch(id, { z }); };
-  const openWin = (id) => { setFocusId(id); patch(id, { open: true, min: false, z: bump() }); };
-  const toggleWin = (id) => { if (layout[id].open) patch(id, { open: false }); else openWin(id); };
-  const resetLayout = () => { try { localStorage.removeItem(LAYOUT_KEY); } catch { /* ignore */ } setLayout(loadLayout()); setChatWins([]); };
+  const openView = (id) => { setNav(0); setView(SERVICE_TO_VIEW[id] || id); };
+  const current = view === 'chat' && chat ? { id: 'chat', title: chatTitle(chat), icon: <ChatBubbleRoundedIcon fontSize="small" /> } : (VIEWS.find((v) => v.id === view) || VIEWS[0]);
 
-  const openChatWin = useCallback((chat) => {
-    const id = `chat:${chat.id}`;
-    const z = bump(); setFocusId(id);
-    setChatWins((ws) => {
-      if (ws.some((w) => w.id === id)) return ws.map((w) => (w.id === id ? { ...w, chat: { ...w.chat, ...chat }, z, min: false } : w));
-      const n = ws.length;
-      return [...ws.slice(-5), { id, chat, title: chatTitle(chat), pos: { x: 420 + (n % 6) * 34, y: 40 + (n % 6) * 30 }, z, min: false }];
-    });
-  }, []);
-  useEffect(() => { if (activeChat) { openChatWin(activeChat); onActiveHandled?.(); } }, [activeChat, openChatWin, onActiveHandled]);
-
-  const closeChat = (id) => setChatWins((ws) => ws.filter((w) => w.id !== id));
-  const patchChat = (id, p) => setChatWins((ws) => ws.map((w) => (w.id === id ? { ...w, ...p } : w)));
-
-  const wins = {
-    chats: chatListEl,
-    wallet: <Embed><WalletDialog open onClose={() => patch('wallet', { open: false })} name={walletName} /></Embed>,
-    news: <RssPanel userId={userId} />,
-    music: <Embed><MyMusicDialog open onClose={() => patch('music', { open: false })} /></Embed>,
-    mail: <Embed><MailInbox open onClose={() => patch('mail', { open: false })} myId={myId} profile={profile} onVerify={onVerify} /></Embed>,
-    services: <Box sx={{ overflowY: 'auto', p: 1.5 }}><ServicesTab compact userId={userId} onOpen={(sid) => openWin(sid)} /></Box>,
-    friends: <Box sx={{ overflowY: 'auto', flex: 1 }}>{friendsEl}</Box>,
-    market: <Embed><MarketDialog open onClose={() => patch('market', { open: false })} /></Embed>,
-  };
-  const sizeOf = (id) => ({ w: WIN_DEFS[id].w, h: WIN_DEFS[id].h });
+  const content = (() => {
+    switch (view) {
+      case 'chat': return chat
+        ? <ChatWindow key={chat.id} chat={chat} myId={myId} isDesktop onBack={() => { setChat(null); setView('home'); }} onChatsChanged={onChatsChanged} onLeft={() => { setChat(null); setView('home'); onChatsChanged?.(); }} />
+        : <Home userId={userId} walletName={walletName} onOpen={openView} />;
+      case 'wallet': return <Embed><WalletDialog open onClose={() => setView('home')} name={walletName} /></Embed>;
+      case 'news': return <RssPanel userId={userId} />;
+      case 'music': return <Embed><MyMusicDialog open onClose={() => setView('home')} /></Embed>;
+      case 'mail': return <Embed><MailInbox open onClose={() => setView('home')} myId={myId} profile={profile} onVerify={onVerify} /></Embed>;
+      case 'friends': return <Box sx={{ overflowY: 'auto', flex: 1 }}>{friendsEl}</Box>;
+      case 'services': return <Box sx={{ overflowY: 'auto', p: 1.5 }}><ServicesTab compact userId={userId} onOpen={openView} /></Box>;
+      case 'market': return <Embed><MarketDialog open onClose={() => setView('home')} /></Embed>;
+      default: return <Home userId={userId} walletName={walletName} onOpen={openView} />;
+    }
+  })();
 
   const page = nav === 3 ? settingsEl : nav === 4 ? profileEl : null;
   const board = (title, body) => (
@@ -195,6 +155,15 @@ export default function NostalgiaDesktop({
         <Typography sx={{ fontSize: 13, fontWeight: 700, color: look.titleText, textShadow: look.titleShadow }}>Findly › {title}</Typography>
       </Box>
       <Box sx={{ p: 2 }}>{body}</Box>
+    </Box>
+  );
+  const frame = (title, icon, children, onTitleTap) => (
+    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, borderRadius: look.radius, border: `1px solid ${look.frameBorder}`, background: look.frame, p: '0 4px 4px', boxShadow: '0 8px 28px rgba(0,30,80,0.45)', backdropFilter: 'blur(8px)', overflow: 'hidden' }}>
+      <Box onClick={onTitleTap} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: 30, userSelect: 'none', mx: '-4px', px: 1, background: look.titleBar, color: look.titleText, flexShrink: 0 }}>
+        {icon}
+        <Typography noWrap sx={{ flex: 1, fontSize: 13, fontWeight: 700, color: look.titleText, textShadow: look.titleShadow }}>{title}</Typography>
+      </Box>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: (t) => (t.palette.mode === 'dark' ? '#0B2238' : '#F3FAFF'), border: '1px solid rgba(0,0,0,0.25)' }}>{children}</Box>
     </Box>
   );
 
@@ -209,7 +178,6 @@ export default function NostalgiaDesktop({
             <Typography sx={{ fontSize: 10.5, color: look.bannerText, opacity: 0.85 }}>форум · общение как раньше</Typography>
           </Box>
           <Box sx={{ flex: 1 }} />
-          {/* Findline: старое квадратное поле поиска в углу */}
           <Box data-testid="findline-corner" sx={{ width: 250, '& .MuiOutlinedInput-root': { borderRadius: 0, bgcolor: '#fff', height: 30, fontSize: 13 }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#5a8fbf', borderRadius: 0 } }}>
             <Typography sx={{ fontSize: 10.5, fontWeight: 700, color: look.bannerText, lineHeight: 1.1 }}>Findline</Typography>
             {findlineEl}
@@ -222,9 +190,9 @@ export default function NostalgiaDesktop({
           <Tooltip title="Аккаунты"><IconButton onClick={onOpenAccounts} aria-label="Аккаунты"><SwapHorizRoundedIcon sx={{ color: look.bannerText }} /></IconButton></Tooltip>
           <Tooltip title="Выйти из аккаунта"><IconButton onClick={onLogout} aria-label="Выйти"><LogoutRoundedIcon sx={{ color: look.bannerText }} /></IconButton></Tooltip>
         </Box>
-        {/* Разделы: рабочий стол, настройки и профиль — отдельные страницы */}
+        {/* Разделы: форум, настройки и профиль — отдельные страницы */}
         <Box sx={{ px: 2, display: 'flex', gap: 0.5, alignItems: 'flex-end', flexWrap: 'wrap' }} component="nav">
-          {[{ i: 0, label: 'Рабочий стол', icon: <DesktopWindowsRoundedIcon fontSize="small" /> }, { i: 3, label: 'Настройки', icon: <SettingsRoundedIcon fontSize="small" /> }, { i: 4, label: 'Мой профиль', icon: <PersonRoundedIcon fontSize="small" /> }].map((item) => (
+          {[{ i: 0, label: 'Форум', icon: <DesktopWindowsRoundedIcon fontSize="small" /> }, { i: 3, label: 'Настройки', icon: <SettingsRoundedIcon fontSize="small" /> }, { i: 4, label: 'Мой профиль', icon: <PersonRoundedIcon fontSize="small" /> }].map((item) => (
             <ButtonBase key={item.i} onClick={() => setNav(item.i)} aria-label={item.label} aria-current={nav === item.i ? 'page' : undefined}
               sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.75, height: 28, borderRadius: '7px 7px 0 0', fontSize: 13, fontWeight: 700, color: nav === item.i ? look.navText : look.bannerText, background: nav === item.i ? look.navActive : 'transparent', border: nav === item.i ? `1px solid ${look.frameBorder}` : '1px solid transparent', borderBottom: 'none', '&:hover': { background: nav === item.i ? look.navActive : 'rgba(255,255,255,0.3)' } }}>
               {item.icon}{item.label}
@@ -233,15 +201,12 @@ export default function NostalgiaDesktop({
           <Box sx={{ flex: 1 }} />
           {nav === 0 && (
             <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', pb: 0.4, flexWrap: 'wrap' }} data-testid="launcher">
-              {Object.entries(WIN_DEFS).map(([id, d]) => (
-                <Tooltip key={id} title={layout[id].open ? `Закрыть: ${d.title}` : `Открыть: ${d.title}`}>
-                  <ButtonBase onClick={() => toggleWin(id)} aria-label={`Окно: ${d.title}`} aria-pressed={layout[id].open}
-                    sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1, height: 24, borderRadius: '4px', fontSize: 12, fontWeight: 600, color: look.bannerText, border: '1px solid rgba(0,40,100,0.4)', background: layout[id].open ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.18)' }}>
-                    {d.icon}{d.title}
-                  </ButtonBase>
-                </Tooltip>
+              {VIEWS.map((d) => (
+                <ButtonBase key={d.id} onClick={() => setView(d.id)} aria-label={`Открыть: ${d.title}`} aria-pressed={view === d.id}
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1, height: 24, borderRadius: '4px', fontSize: 12, fontWeight: 600, color: look.bannerText, border: '1px solid rgba(0,40,100,0.4)', background: view === d.id ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.18)' }}>
+                  {d.icon}{d.title}
+                </ButtonBase>
               ))}
-              <Button2 onClick={resetLayout} look={look} />
             </Box>
           )}
         </Box>
@@ -251,30 +216,17 @@ export default function NostalgiaDesktop({
       <PlayerOverlays />
 
       {nav === 0 ? (
-        <Box ref={deskRef} sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'auto' }} data-testid="desk">
-          {Object.entries(WIN_DEFS).map(([id, d]) => layout[id].open && (
-            <Win key={id} id={id} title={d.title} icon={d.icon} look={look} pos={layout[id]} size={sizeOf(id)} z={layout[id].z} min={layout[id].min} focused={focusId === id}
-              onFocus={() => focusId !== id && focus(id)} onMove={(p) => patch(id, p)} onClose={() => patch(id, { open: false })} onMin={() => patch(id, { min: !layout[id].min })}
-              onTitleTap={id === 'chats' ? onChatsTitleTap : undefined} testId={`win-${id}`}>
-              {wins[id]}
-            </Win>
-          ))}
-          {chatWins.map((w) => (
-            <Win key={w.id} id={w.id} title={w.title} icon={<ChatBubbleRoundedIcon sx={{ fontSize: 16 }} />} look={look} pos={w.pos} size={{ w: 480, h: 620 }} z={w.z} min={w.min} focused={focusId === w.id}
-              onFocus={() => focusId !== w.id && focus(w.id)} onMove={(p) => patchChat(w.id, { pos: p })} onClose={() => closeChat(w.id)} onMin={() => patchChat(w.id, { min: !w.min })} testId="chat-window">
-              <ChatWindow chat={w.chat} myId={myId} isDesktop onBack={() => closeChat(w.id)} onChatsChanged={onChatsChanged} onLeft={() => { closeChat(w.id); onChatsChanged?.(); }} />
-            </Win>
-          ))}
+        <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(300px, 360px) minmax(0, 1fr)', gap: 1.5, p: 1.5 }} data-testid="desk">
+          <Box data-testid="win-chats" sx={{ display: 'contents' }}>
+            {frame('Сообщения', <ForumRoundedIcon fontSize="small" />, chatListEl, onChatsTitleTap)}
+          </Box>
+          <Box data-testid="win-output" sx={{ display: 'contents' }}>
+            {frame(current.title, current.icon, content)}
+          </Box>
         </Box>
       ) : (
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{board(nav === 3 ? 'Настройки' : 'Мой профиль', page)}</Box>
       )}
     </Box>
-  );
-}
-
-function Button2({ onClick, look }) {
-  return (
-    <ButtonBase onClick={onClick} aria-label="Упорядочить окна" sx={{ px: 1, height: 24, borderRadius: '4px', fontSize: 12, fontWeight: 600, color: look.bannerText, border: '1px dashed rgba(0,40,100,0.5)' }}>Упорядочить</ButtonBase>
   );
 }

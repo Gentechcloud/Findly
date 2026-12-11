@@ -7,21 +7,51 @@ import RestrictedScreen from './features/auth/RestrictedScreen';
 import { PlayerProvider } from './features/player/PlayerContext';
 import { CallProvider } from './features/calls/CallProvider';
 import MainShell from './MainShell';
+import { loadAccounts, upsertAccount, removeAccount } from './lib/accounts';
 
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = ещё загружается
   const [profile, setProfile] = useState(undefined);
   const [restriction, setRestriction] = useState(undefined); // блокировка / обязательная смена пароля
+  const [accounts, setAccounts] = useState(loadAccounts());
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      if (newSession) { setAccounts(upsertAccount(newSession)); setAdding(false); }
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
   async function loadProfile(userId) {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
     setProfile(data || null);
+    if (data) {
+      const name = `${data.first_name || ''} ${data.last_name || ''}`.trim();
+      const { data: cur } = await supabase.auth.getSession();
+      if (cur.session?.user?.id === userId) setAccounts(upsertAccount(cur.session, { username: data.username, name, avatar_url: data.avatar_url }));
+    }
+  }
+
+  // Переключение аккаунта: подставляем сохранённую сессию
+  async function switchAccount(id) {
+    const acc = loadAccounts().find((a) => a.id === id);
+    if (!acc) return;
+    setProfile(undefined); setRestriction(undefined);
+    const { error } = await supabase.auth.setSession({ access_token: acc.access_token, refresh_token: acc.refresh_token });
+    if (error) { setAccounts(removeAccount(id)); const { data } = await supabase.auth.getSession(); setSession(data.session); }
+  }
+
+  // Выход из одного аккаунта; если остались другие — переключаемся на первый из них
+  async function logoutAccount(id) {
+    const wasCurrent = session?.user?.id === id;
+    const rest = removeAccount(id);
+    setAccounts(rest);
+    if (!wasCurrent) return;
+    await supabase.auth.signOut({ scope: 'local' });
+    if (rest.length) await switchAccount(rest[0].id);
   }
 
   useEffect(() => {
@@ -29,6 +59,16 @@ export default function App() {
     if (!session) { setProfile(undefined); return; }
     loadProfile(session.user.id);
   }, [session]);
+
+  // Если пользователь подтвердил почту ссылкой из письма (а не кодом) — в токене есть отметка «otp»: фиксируем подтверждение
+  useEffect(() => {
+    if (!session || !profile || profile.email_verified !== false) return;
+    try {
+      const claims = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      const fresh = (claims.amr || []).some((a) => ['otp', 'email', 'email/signup', 'magiclink'].includes(a.method) && a.timestamp > Date.now() / 1000 - 900);
+      if (fresh) supabase.rpc('confirm_my_email').then(() => loadProfile(session.user.id));
+    } catch { /* нет токена */ }
+  }, [session, profile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadRestriction(uid) {
     const { data } = await supabase.from('account_restrictions')
@@ -51,6 +91,7 @@ export default function App() {
     );
   }
   if (!session) return <AuthPage onAuthed={() => {}} />;
+  if (adding) return <AuthPage onAuthed={() => {}} onCancel={() => setAdding(false)} />;
   const restricted = restriction && ((restriction.banned_until && new Date(restriction.banned_until) > new Date()) || restriction.must_change_password);
   if (restricted) {
     return (
@@ -67,11 +108,12 @@ export default function App() {
 
   return (
     <PlayerProvider>
-      <CallProvider myId={session.user.id}>
+      <CallProvider key={session.user.id} myId={session.user.id}>
       <MainShell
-        session={session} profile={profile}
-        onLogout={() => supabase.auth.signOut()}
+        key={session.user.id} session={session} profile={profile}
+        onLogout={() => logoutAccount(session.user.id)}
         onProfileRefresh={() => loadProfile(session.user.id)}
+        accounts={accounts} onSwitchAccount={switchAccount} onAddAccount={() => setAdding(true)} onLogoutAccount={logoutAccount}
       />
       </CallProvider>
     </PlayerProvider>
