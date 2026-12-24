@@ -85,7 +85,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
     <Box sx={{ width: '100%' }}>
       {/* Баннер (фото/гиф) на слое ниже, аватар — в правом углу, звание и рейтинг — на баннере */}
       <Box sx={{ position: 'relative', mb: '52px' }} data-testid="profile-header">
-        <Box sx={{ height: { xs: 132, sm: 170 }, borderRadius: '20px', overflow: 'hidden', position: 'relative', background: (t) => `linear-gradient(135deg, ${t.palette.primary.main}, ${t.palette.primary.container || t.palette.primary.dark})` }}>
+        <Box sx={{ height: { xs: 200, sm: 260 }, borderRadius: '20px', overflow: 'hidden', position: 'relative', background: (t) => `linear-gradient(135deg, ${t.palette.primary.main}, ${t.palette.primary.container || t.palette.primary.dark})` }}>
           {prof.banner_url && <Box component="img" src={prof.banner_url} alt="" data-testid="profile-banner" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
           <Box sx={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.45))' }} />
         </Box>

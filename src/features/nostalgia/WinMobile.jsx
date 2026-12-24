@@ -143,7 +143,6 @@ export default function WinMobile({
           <MenuItem key={s.nav} onClick={() => go(s.nav)}><ListItemIcon sx={{ color: '#1b6fc2' }}>{s.icon}</ListItemIcon><ListItemText>{s.label}</ListItemText></MenuItem>
         ))}
         <Divider />
-        <MenuItem onClick={() => { setMenuAnchor(null); onOpenAccounts(); }}><ListItemIcon sx={{ color: '#1b6fc2' }}><SwapHorizRoundedIcon /></ListItemIcon><ListItemText>Аккаунты ({accountCount} из 4)</ListItemText></MenuItem>
       </Menu>
 
       <WalletDialog open={dlg === 'wallet'} onClose={() => setDlg(null)} name={fullName} onChanged={reload} />

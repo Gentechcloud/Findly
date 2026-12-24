@@ -107,7 +107,7 @@ export default function EditProfileDialog({ open, onClose, profile, username, my
           </Box>
           <Box sx={{ width: '100%' }}>
             <Typography sx={{ fontSize: 13, color: 'text.secondary', mb: 0.5 }}>Баннер профиля (фото или GIF)</Typography>
-            <Box sx={{ height: 84, borderRadius: '14px', overflow: 'hidden', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+            <Box sx={{ height: 120, borderRadius: '14px', overflow: 'hidden', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
               {banner ? <Box component="img" src={banner} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageRoundedIcon sx={{ opacity: 0.4 }} />}
             </Box>
             <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>

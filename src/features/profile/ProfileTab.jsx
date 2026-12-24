@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Button } from '@mui/material';
+import { Box } from '@mui/material';
 import ProfileView from './ProfileView';
 import EditProfileDialog from './EditProfileDialog';
 
@@ -13,14 +13,6 @@ export default function ProfileTab({ profile, username, onLogout, onProfileRefre
         userId={myId} myId={myId} isAdmin={isAdmin} refreshKey={refreshKey}
         avatarOverride={profile?.avatar_url} onEdit={() => setEditOpen(true)}
       />
-      {onOpenAccounts && (
-        <Button variant="outlined" onClick={onOpenAccounts} data-testid="open-accounts" sx={{ display: 'block', mx: 'auto', mt: 3 }}>
-          Аккаунты ({accountCount} из 4)
-        </Button>
-      )}
-      <Button variant="outlined" color="error" onClick={onLogout} sx={{ display: 'block', mx: 'auto', mt: 4, borderColor: 'error.main', color: 'error.main' }}>
-        Выйти из аккаунта
-      </Button>
       <EditProfileDialog
         open={editOpen} onClose={() => setEditOpen(false)} profile={profile} username={username} myId={myId}
         onSaved={() => { onProfileRefresh?.(); setRefreshKey((k) => k + 1); }}

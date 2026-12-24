@@ -13,13 +13,14 @@ import { IosHeader, IosBackButton, IosSection, IosRow } from '../../components/i
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import AppearanceSettings from './AppearanceSettings';
 import CallsSettings from './NavBarSettings';
+import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import CallRoundedIcon from '@mui/icons-material/CallRounded';
 import SecurityPrivacyAccount from './SecurityPrivacyAccount';
 import { useBackHandler } from '../../native';
 import { BUILD_TAG } from '../../buildInfo';
 
 // Настройки в стиле Telegram iOS: список разделов → вложенные экраны
-export default function IosSettings({ profile, username, email, myId, onProfileRefresh, onLogout, onOpenSearch, onOpenProfile, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin }) {
+export default function IosSettings({ profile, username, email, myId, onProfileRefresh, onLogout, onOpenSearch, onOpenProfile, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin, onOpenAccounts, accountCount = 1 }) {
   const [page, setPage] = useState(null);
   const [stickersOpen, setStickersOpen] = useState(false);
   useBackHandler(!!page, () => setPage(null));
@@ -65,6 +66,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
           <IosRow icon={<PaletteRoundedIcon />} iconColor="#FF9500" title="Оформление" onClick={() => setPage('appearance')} />
           <IosRow icon={<EmojiEmotionsRoundedIcon />} iconColor="#FF2D55" title="Стикеры" subtitle="Наборы, звуки, ссылки" onClick={() => setStickersOpen(true)} />
           <IosRow icon={<LockRoundedIcon />} iconColor="#8E8E93" title="Приватность и безопасность" onClick={() => setPage('privacy')} />
+          {onOpenAccounts && <IosRow icon={<SwapHorizRoundedIcon />} iconColor="#0EA5A4" title={`Аккаунты (${accountCount} из 4)`} subtitle="Переключиться или добавить" onClick={onOpenAccounts} />}
           <IosRow icon={<KeyRoundedIcon />} iconColor="#34C759" title="Аккаунт" subtitle="Пароль, ник, почта" onClick={() => setPage('account')} />
         </IosSection>
 

@@ -197,8 +197,6 @@ export default function NostalgiaDesktop({
             <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={28} />
             <Typography noWrap sx={{ maxWidth: 140, fontSize: 13, fontWeight: 700, color: look.bannerText }}>{fullName || username}</Typography>
           </ButtonBase>
-          <Tooltip title="Аккаунты"><IconButton onClick={onOpenAccounts} aria-label="Аккаунты"><SwapHorizRoundedIcon sx={{ color: look.bannerText }} /></IconButton></Tooltip>
-          <Tooltip title="Выйти из аккаунта"><IconButton onClick={onLogout} aria-label="Выйти"><LogoutRoundedIcon sx={{ color: look.bannerText }} /></IconButton></Tooltip>
         </Box>
         {/* Разделы: форум, настройки и профиль — отдельные страницы */}
         <Box sx={{ px: 2, display: 'flex', gap: 0.5, alignItems: 'flex-end', flexWrap: 'wrap' }} component="nav">

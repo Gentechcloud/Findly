@@ -12,6 +12,7 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SecurityPrivacyAccount from './SecurityPrivacyAccount';
 import AppearanceSettings from './AppearanceSettings';
 import CallsSettings from './NavBarSettings';
+import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import CallRoundedIcon from '@mui/icons-material/CallRounded';
 import { BUILD_TAG } from '../../buildInfo';
 import StickersManager from '../stickers/StickersManager';
@@ -42,7 +43,7 @@ function Group({ children }) {
 const PAGE_TITLES = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт', calls: 'Звонки' };
 
 // Настройки на Material: категории, как на iOS, вместо одного длинного меню
-export default function SettingsTab({ onLogout, myId, profile, email, onProfileRefresh, onOpenSearch, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin }) {
+export default function SettingsTab({ onLogout, myId, profile, email, onProfileRefresh, onOpenSearch, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin, onOpenAccounts, accountCount = 1 }) {
   const [page, setPage] = useState(null);
   const [stickersOpen, setStickersOpen] = useState(false);
   useBackHandler(!!page, () => setPage(null));
@@ -68,6 +69,7 @@ export default function SettingsTab({ onLogout, myId, profile, email, onProfileR
       <StickersManager open={stickersOpen} onClose={() => setStickersOpen(false)} myId={myId} />
 
       <Group>
+        {onOpenAccounts && <Row icon={<SwapHorizRoundedIcon />} color="#0EA5A4" title={`Аккаунты (${accountCount} из 4)`} subtitle="Переключиться, добавить, выйти из одного" onClick={onOpenAccounts} />}
         <Row icon={<PersonRoundedIcon />} color="#4355B9" title="Аккаунт" subtitle="Пароль, ник, почта" onClick={() => setPage('account')} />
         <Row icon={<LockRoundedIcon />} color="#6B7280" title="Приватность и безопасность" subtitle="Публичность, уведомления, Mail, чёрный список" onClick={() => setPage('privacy')} />
         <Row icon={<CallRoundedIcon />} color="#10B981" title="Звонки" subtitle="Показывать в нижней панели" onClick={() => setPage('calls')} />

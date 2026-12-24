@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Paper,
   InputBase,
@@ -20,7 +20,9 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import { openForum } from '../../lib/links';
 
 import Stack from '../../components/common/Stack';
-export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus }) {
+export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus, fullArea = false }) {
+  const capsuleRef = useRef(null);
+  const [topPx, setTopPx] = useState(70);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,11 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
   const [relStatus, setRelStatus] = useState(null);
   const [userNotFound, setUserNotFound] = useState(false);
   const [acting, setActing] = useState(false);
+
+  // На телефоне подсказки занимают всё свободное поле под строкой поиска
+  useEffect(() => {
+    if (fullArea && capsuleRef.current) setTopPx(Math.round(capsuleRef.current.getBoundingClientRect().bottom) + 12);
+  }, [fullArea, open, query]);
 
   useEffect(() => {
     const q = query.trim();
@@ -136,7 +143,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
   return (
     <ClickAwayListener onClickAway={() => open && close()}>
       <Box sx={{ position: 'relative', flex: 1, maxWidth: 480 }}>
-        <Paper sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderRadius: 999, bgcolor: 'action.hover', border: 'none' }}>
+        <Paper ref={capsuleRef} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderRadius: 999, bgcolor: 'action.hover', border: 'none' }}>
           <SearchRoundedIcon fontSize="small" />
           <InputBase
             placeholder="Findline — чаты, сообщения, форум, @ники"
@@ -150,7 +157,12 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
         </Paper>
 
         {open && query.trim() && (
-          <Paper elevation={4} sx={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, borderRadius: 4, maxHeight: 360, overflowY: 'auto', zIndex: 20 }}>
+          <Paper
+            elevation={fullArea ? 0 : 4} data-testid={fullArea ? 'findline-fullarea' : 'findline-dropdown'}
+            sx={fullArea
+              ? { position: 'fixed', left: 0, right: 0, bottom: 0, top: `${topPx}px`, borderRadius: 0, overflowY: 'auto', zIndex: 1300, bgcolor: 'background.default', borderTop: '0.5px solid', borderColor: 'divider', pb: 'env(safe-area-inset-bottom, 0px)' }
+              : { position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, borderRadius: 4, maxHeight: '70vh', overflowY: 'auto', zIndex: 20 }}
+          >
             {loading ? (
               <Box sx={{ p: 3, display: 'flex', justifyContent: 'center' }}><CircularProgress size={20} /></Box>
             ) : query.startsWith('@') ? (

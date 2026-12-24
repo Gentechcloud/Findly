@@ -28,11 +28,11 @@ export default function StoriesBar({ myId, myProfile }) {
 
   return (
     <Box sx={{ display: 'flex', gap: 1.5, px: 1.5, py: 1, overflowX: 'auto', flexShrink: 0, borderBottom: '0.5px solid', borderColor: 'divider' }} data-testid="stories-bar">
-      <Box sx={{ textAlign: 'center', width: 62, flexShrink: 0 }}>
+      <Box sx={{ textAlign: 'center', width: 62, flexShrink: 0, position: 'relative' }}>
         <ButtonBase onClick={() => (mine ? setViewing(0) : setCreate(true))} aria-label={mine ? 'Мой статус' : 'Добавить статус'} sx={{ position: 'relative', display: 'block', mx: 'auto' }}>
           <Box sx={ring(false)}><FindlyAvatar src={myProfile?.avatar_url} name={`${myProfile?.first_name || ''} ${myProfile?.last_name || ''}`} seed={myProfile?.username} size={50} /></Box>
         </ButtonBase>
-        <ButtonBase onClick={() => setCreate(true)} aria-label="Новый статус" data-testid="story-add" sx={{ position: 'absolute', mt: '-20px', ml: '14px', width: 20, height: 20, borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText', border: '2px solid', borderColor: 'background.default' }}><AddRoundedIcon sx={{ fontSize: 14 }} /></ButtonBase>
+        <ButtonBase onClick={() => setCreate(true)} aria-label="Новый статус" data-testid="story-add" sx={{ position: 'absolute', top: 34, right: 2, width: 20, height: 20, borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText', border: '2px solid', borderColor: 'background.default' }}><AddRoundedIcon sx={{ fontSize: 14 }} /></ButtonBase>
         <Typography noWrap sx={{ fontSize: 11, mt: 0.25 }}>Мой статус</Typography>
       </Box>
       {others.map((g) => (
