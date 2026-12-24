@@ -42,3 +42,8 @@ export function takePendingLink() {
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
+
+// Открыть форум (с переходом к теме/треду) из любого места приложения
+export function openForum(target = null) {
+  window.dispatchEvent(new CustomEvent('findly:open-forum', { detail: target }));
+}

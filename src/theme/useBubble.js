@@ -12,6 +12,17 @@ export default function useBubbleSx(mine) {
     backgroundImage: mine ? 'linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 62%)' : 'none',
     boxShadow: '0 1px 3px rgba(20,30,80,0.08)',
   } : {};
+  if (theme.appearance.ant) {
+    // Ant: чужие сообщения — просто текст с тонкой линией слева (как ответы в Claude), свои — мягкая карточка
+    return {
+      bgcolor: mine ? theme.m3.surface3 : 'transparent',
+      color: theme.m3.onSurface,
+      borderRadius: `${Math.min(r, 16)}px`,
+      ...(mine ? {} : { borderLeft: '2px solid', borderColor: 'primary.main', borderRadius: '4px' }),
+      fontSize: textSize,
+      lineHeight: 1.5,
+    };
+  }
   return {
     ...glassSx,
     bgcolor: mine ? theme.m3.bubbleOut : theme.m3.bubbleIn,

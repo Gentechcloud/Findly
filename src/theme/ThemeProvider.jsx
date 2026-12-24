@@ -6,6 +6,8 @@ import { iosLight, iosDark } from './iosTokens';
 import { nostalgiaLight, nostalgiaDark, nostalgiaWallpaper } from './nostalgiaTokens';
 import { mix, readableOn, luminance } from './colorUtils';
 import { wallpaperCss, getCustomWallpaper, setCustomWallpaper as persistCustomWallpaper } from './wallpapers';
+import { DEFAULT_NAV_ORDER, DEFAULT_NAV_HIDDEN } from '../lib/navTabs';
+import { antLight, antDark, ANT_FONT_BODY, ANT_FONT_DISPLAY } from './antTokens';
 import { isNative, setSystemBarsStyle } from '../native';
 
 const STORAGE_KEY = 'findly-appearance';
@@ -19,6 +21,8 @@ const DEFAULTS = {
   textSize: 15,              // размер текста в чате, px
   wallpaper: 'none',         // id обоев чата
   nostalgiaWallpaper: 'aqua', // обои темы Nostalgia: aqua | aero | xp | wm
+  navOrder: DEFAULT_NAV_ORDER,  // порядок вкладок нижней панели (телефон)
+  navHidden: DEFAULT_NAV_HIDDEN, // скрытые вкладки
   toolsPosition: 'bottom',    // панель инструментов ввода (+, стикеры, кружок, голос): bottom | top
 };
 
@@ -44,10 +48,11 @@ export const useColorMode = useAppearance; // старое имя оставле
 
 const NOST_FONT = '"Segoe UI", "Frutiger", "Frutiger Linotype", Tahoma, Verdana, "Trebuchet MS", system-ui, sans-serif';
 
-function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall, toolsPosition }) {
+function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall, toolsPosition, navOrder, navHidden }) {
   const nost = uiStyle === 'nostalgia';
+  const ant = uiStyle === 'ant';
   const ios = uiStyle === 'ios' || nost; // раскладка с нижней панелью вкладок на телефоне — общая для iOS и Nostalgia
-  const base = nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
+  const base = ant ? (mode === 'dark' ? antDark : antLight) : nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
   const t = { ...base };
   if (nost && t.glass) t.glass = { ...t.glass, backdrop: nostalgiaWallpaper(nostWall) };
 
@@ -60,7 +65,9 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
     t.onPrimaryContainer = mode === 'dark' ? mix(visible, '#FFFFFF', 0.75) : mix(visible, '#000000', 0.6);
   }
 
-  const radius = nost
+  const radius = ant
+    ? { small: 8, medium: 12, large: 14, extraLarge: 20 }
+    : nost
     ? { small: 4, medium: 6, large: 8, extraLarge: 10 }
     : ios
     ? { small: 10, medium: 14, large: 18, extraLarge: 24 }
@@ -71,8 +78,8 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
     backdropFilter: glass.blur, WebkitBackdropFilter: glass.blur,
     border: `1px solid ${glass.border}`, boxShadow: glass.shadow,
   } : {});
-  const fontBody = nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontBody;
-  const fontDisplay = nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontDisplay;
+  const fontBody = ant ? ANT_FONT_BODY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontBody;
+  const fontDisplay = ant ? ANT_FONT_DISPLAY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontDisplay;
 
   const bubbleIn = t.bubbleIn || t.surface3;
   const bubbleOut = t.primary;
@@ -103,7 +110,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       bubbleOutText: t.onPrimary,
     },
     appearance: {
-      uiStyle, ios, nostalgia: nost, nostalgiaWallpaper: nostWall, toolsPosition, bubbleRadius, textSize, wallpaper,
+      uiStyle, ios, nostalgia: nost, ant, navOrder, navHidden, nostalgiaWallpaper: nostWall, toolsPosition, bubbleRadius, textSize, wallpaper,
       wallpaperCss: wallpaperCss(wallpaper, mode, customWallpaper),
     },
     shape: { borderRadius: radius.medium },
@@ -138,7 +145,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
             outlined: { backgroundImage: 'linear-gradient(180deg, #ffffff, #dcecf8)', border: '1px solid #7FB2D9', boxShadow: 'inset 0 1px 0 #fff', color: '#0F2A44' },
           } : {}),
           root: {
-            borderRadius: nost ? 5 : 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
+            borderRadius: nost ? 5 : ant ? 10 : 999, textTransform: 'none', fontWeight: 600, paddingInline: 20,
             transition: 'transform .15s cubic-bezier(0.34,1.56,0.64,1), box-shadow .2s ease, background-color .2s ease',
             '&:active': { transform: 'scale(0.96)' },
           },
@@ -155,7 +162,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       },
       MuiPaper: { styleOverrides: { root: { backgroundImage: 'none', transition: 'box-shadow .2s ease, transform .2s ease' } } },
       MuiCard: { styleOverrides: { root: { borderRadius: radius.extraLarge, ...glassSurface(false) } } },
-      MuiChip: { styleOverrides: { root: { borderRadius: nost ? 6 : 999 } } },
+      MuiChip: { styleOverrides: { root: { borderRadius: nost ? 6 : ant ? 8 : 999 } } },
       MuiDialog: { styleOverrides: { paper: { borderRadius: radius.extraLarge, ...(glass ? glassSurface(true) : { backgroundColor: t.surface2, boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }) } } },
       MuiPopover: { styleOverrides: { paper: { ...glassSurface(true) } } },
       MuiListItemButton: {
@@ -202,6 +209,7 @@ export function AppThemeProvider({ children }) {
   const resolvedMode = state.mode === 'system' ? (systemDark ? 'dark' : 'light') : state.mode;
 
   useEffect(() => { setSystemBarsStyle(resolvedMode); }, [resolvedMode]);
+  useEffect(() => { document.documentElement.dataset.ui = state.uiStyle; }, [state.uiStyle]);
 
   const theme = useMemo(
     () => buildTheme({ ...state, mode: resolvedMode, customWallpaper }),
@@ -213,10 +221,12 @@ export function AppThemeProvider({ children }) {
   const value = useMemo(() => ({
     ...state,
     resolvedMode,
-    defaultAccent: (state.uiStyle === 'nostalgia' ? nostalgiaLight : state.uiStyle === 'ios' ? iosLight : light).primary,
+    defaultAccent: (state.uiStyle === 'ant' ? antLight : state.uiStyle === 'nostalgia' ? nostalgiaLight : state.uiStyle === 'ios' ? iosLight : light).primary,
     setMode: (mode) => patch({ mode }),
     setAccent: (accent) => patch({ accent: typeof accent === 'string' ? accent : accent?.primary || null }),
     setUiStyle: (uiStyle) => patch({ uiStyle }),
+    setNavOrder: (navOrder) => patch({ navOrder }),
+    setNavHidden: (navHidden) => patch({ navHidden }),
     setNostalgiaWallpaper: (nostalgiaWallpaper) => patch({ nostalgiaWallpaper }),
     setToolsPosition: (toolsPosition) => patch({ toolsPosition }),
     setBubbleRadius: (bubbleRadius) => patch({ bubbleRadius }),

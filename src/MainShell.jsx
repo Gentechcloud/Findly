@@ -63,50 +63,58 @@ import WinMobile from './features/nostalgia/WinMobile';
 import AccountSwitcher from './features/accounts/AccountSwitcher';
 import { VerifyBanner, VerifyEmailDialog } from './features/auth/VerifyEmail';
 import { makeTripleTap } from './lib/tripleTap';
+import ForumDialog from './features/forum/ForumDialog';
+import CallsTab from './features/calls/CallsTab';
+import { NAV_META, visibleTabs } from './lib/navTabs';
 import { registerBackButton, useBackHandler } from './native';
 
 import Stack from './components/common/Stack';
 const CHAT_FIELDS = 'id, type, title, avatar_url, description, slow_mode_seconds, comments_enabled';
 
-const NAV_ITEMS = [
-  { label: 'Чаты', icon: <ChatBubbleRoundedIcon /> },
-  { label: 'Друзья', icon: <GroupRoundedIcon /> },
-  { label: 'Сервисы', icon: <AppsRoundedIcon /> },
-  { label: 'Настройки', icon: <SettingsRoundedIcon /> },
-  { label: 'Профиль', icon: <PersonRoundedIcon /> },
-];
-
-const IOS_TABS = [
-  { label: 'Чаты', icon: <ChatBubbleOutlineRoundedIcon />, activeIcon: <ChatBubbleRoundedIcon /> },
-  { label: 'Друзья', icon: <PeopleOutlineRoundedIcon />, activeIcon: <GroupRoundedIcon /> },
-  { label: 'Сервисы', icon: <AppsOutlinedIcon />, activeIcon: <AppsRoundedIcon /> },
-  { label: 'Настройки', icon: <SettingsOutlinedIcon />, activeIcon: <SettingsRoundedIcon /> },
-  { label: 'Профиль', icon: <PersonOutlineRoundedIcon />, activeIcon: <PersonRoundedIcon /> },
-];
-
-function NavRail({ value, onChange }) {
+function NavRail({ value, onChange, tabs }) {
+  const theme = useTheme();
+  const ant = theme.appearance.ant;
+  if (ant) {
+    // Ant: широкая боковая панель с подписями и засечками в имени, как в Claude
+    return (
+      <Stack component="nav" sx={{ width: 232, flexShrink: 0, py: 2.5, px: 1.5, gap: 0.25, borderRight: '1px solid', borderColor: 'divider', bgcolor: (t) => t.m3.surface1 }} data-testid="ant-sidebar">
+        <Typography className="ant-serif" sx={{ fontSize: 26, px: 1.5, pb: 2, color: 'text.primary' }}>Findly</Typography>
+        {tabs.map((id) => {
+          const item = NAV_META[id]; const active = value === item.nav;
+          return (
+            <Stack key={id} direction="row" alignItems="center" spacing={1.5} onClick={() => onChange(item.nav)}
+              sx={{ cursor: 'pointer', px: 1.5, py: 1, borderRadius: '10px', color: active ? 'text.primary' : 'text.secondary', bgcolor: active ? 'action.selected' : 'transparent', fontWeight: active ? 600 : 400, '&:hover': { bgcolor: 'action.hover' } }}>
+              {item.icon}<Typography sx={{ fontSize: 15, fontWeight: 'inherit' }}>{item.label}</Typography>
+            </Stack>
+          );
+        })}
+        <Box sx={{ flex: 1 }} />
+        <Typography sx={{ fontSize: 11, color: 'text.secondary', px: 1.5, lineHeight: 1.4 }}>Стиль Ant · создан Claude, Anthropic</Typography>
+      </Stack>
+    );
+  }
   return (
-    <Stack
-      component="nav"
-      sx={{ width: 88, flexShrink: 0, py: 3, gap: 1, alignItems: 'center', borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}
-    >
-      {NAV_ITEMS.map((item, i) => (
-        <Tooltip title={item.label} placement="right" key={item.label}>
-          <Stack
-            onClick={() => onChange(i)} alignItems="center" spacing={0.5}
-            sx={{
-              cursor: 'pointer', px: 2, py: 1, borderRadius: 999,
-              bgcolor: value === i ? 'primary.container' : 'transparent',
-              color: value === i ? 'primary.onContainer' : 'text.secondary',
-              transition: 'background-color .15s ease, transform .15s ease',
-              '&:hover': { bgcolor: value === i ? 'primary.container' : 'action.hover' },
-              '&:active': { transform: 'scale(0.94)' },
-            }}
-          >
-            {item.icon}
-          </Stack>
-        </Tooltip>
-      ))}
+    <Stack component="nav" sx={{ width: 88, flexShrink: 0, py: 3, gap: 1, alignItems: 'center', borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+      {tabs.map((id) => {
+        const item = NAV_META[id];
+        return (
+          <Tooltip title={item.label} placement="right" key={id}>
+            <Stack
+              onClick={() => onChange(item.nav)} alignItems="center" spacing={0.5}
+              sx={{
+                cursor: 'pointer', px: 2, py: 1, borderRadius: 999,
+                bgcolor: value === item.nav ? 'primary.container' : 'transparent',
+                color: value === item.nav ? 'primary.onContainer' : 'text.secondary',
+                transition: 'background-color .15s ease, transform .15s ease',
+                '&:hover': { bgcolor: value === item.nav ? 'primary.container' : 'action.hover' },
+                '&:active': { transform: 'scale(0.94)' },
+              }}
+            >
+              {item.icon}
+            </Stack>
+          </Tooltip>
+        );
+      })}
     </Stack>
   );
 }
@@ -115,6 +123,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const isDesktop = useMediaQuery('(min-width:900px)');
   const theme = useTheme();
   const iosMobile = theme.appearance.ios && !isDesktop;
+  const tabs = visibleTabs(theme.appearance.navOrder, theme.appearance.navHidden);
   const myId = session.user.id;
   const username = profile?.username || session?.user?.user_metadata?.username || session?.user?.email;
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
@@ -141,6 +150,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const [archiveOpen, setArchiveOpen] = useState(false);
   // Архив скрыт: открывается тремя быстрыми нажатиями на «Чаты»
   const tap3 = useRef(makeTripleTap(() => setArchiveOpen((v) => !v))).current;
+  const tabIndex = tabs.findIndex((id) => NAV_META[id].nav === nav); // -1, если раздел открыт не с панели (например, профиль по аватарке)
   const changeNav = (i) => { if (i === 0) tap3(); setNav(i); };
 
   const checkAdmin = useCallback(async () => {
@@ -188,6 +198,13 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   }, [myId, checkUnread]);
 
   // ---------- открытие чатов ----------
+  const [forumOpen, setForumOpen] = useState(false);
+  const [forumTarget, setForumTarget] = useState(null);
+  useEffect(() => {
+    const h = (e) => { setForumTarget(e.detail || null); setForumOpen(true); };
+    window.addEventListener('findly:open-forum', h);
+    return () => window.removeEventListener('findly:open-forum', h);
+  }, []);
   const openChat = useCallback((chat) => { setActiveChat(chat); setNav(0); }, []);
 
   async function openChatById(chatId) {
@@ -244,7 +261,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const chatListEl = (
     <ChatList
       myId={myId} activeChatId={activeChat?.id} onOpenChat={openChat} refreshKey={chatListRefresh} ios={iosMobile}
-      archive={archiveOpen} onArchiveBack={() => setArchiveOpen(false)}
+      archive={archiveOpen} onArchiveBack={() => setArchiveOpen(false)} myProfile={profile}
       onChatRemoved={(id) => setActiveChat((cur) => (cur?.id === id ? null : cur))}
     />
   );
@@ -267,8 +284,10 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
   const verifyBanner = <VerifyBanner profile={profile} onMore={() => setMailFull(true)} />;
 
+  const forumInShell = !(theme.appearance.nostalgia && isDesktop);
   const dialogs = (
     <>
+      {forumInShell && <ForumDialog open={forumOpen} onClose={() => setForumOpen(false)} myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />}
       <MailCenter
         myId={myId} anchorEl={mailAnchor} onClose={() => setMailAnchor(null)} onFriendsChanged={friendsChanged}
         profile={profile} onVerify={() => setVerifyOpen(true)} fullOpen={mailFull} onFullClose={() => setMailFull(false)}
@@ -308,8 +327,8 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
       </Dialog>
 
       <ActivationCodeDialog open={codeOpen} onClose={() => setCodeOpen(false)} isAdmin={isAdmin} onActivated={checkAdmin} />
-      {isAdmin && <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />}
-      {isStaff && !isAdmin && <StaffPanel open={staffOpen} onClose={() => setStaffOpen(false)} />}
+      {isAdmin && <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} myId={myId} />}
+      {isStaff && !isAdmin && <StaffPanel open={staffOpen} onClose={() => setStaffOpen(false)} myId={myId} />}
 
       <Snackbar open={!!snackbar} autoHideDuration={5000} onClose={() => setSnackbar('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setSnackbar('')} sx={{ borderRadius: 4 }}>{snackbar}</Alert>
@@ -355,6 +374,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             0: chatListEl,
             1: friendsEl,
             2: <ServicesTab compact userId={myId} />,
+            5: <CallsTab myId={myId} />,
             3: <IosSettings
               profile={profile} username={username} email={session.user.email} myId={myId}
               onProfileRefresh={onProfileRefresh} onLogout={onLogout}
@@ -418,6 +438,12 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
               )}
+              {nav === 5 && (
+                <>
+                  <IosHeader title="Звонки" right={bell(26)} />
+                  <Box sx={{ flex: 1, overflowY: 'auto' }}><CallsTab myId={myId} /></Box>
+                </>
+              )}
               {nav === 4 && (
                 <>
                   <IosHeader title="Профиль" />
@@ -425,7 +451,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 </>
               )}
             </Box>
-            <IosTabBar items={IOS_TABS.map((t, i) => (i === 0 && hasUnread ? { ...t, dot: true } : t))} value={nav} onChange={changeNav} />
+            <IosTabBar items={tabs.map((id) => ({ label: NAV_META[id].label, icon: NAV_META[id].outline, activeIcon: NAV_META[id].icon, ...(id === 'chats' && hasUnread ? { dot: true } : {}) }))} value={tabIndex} onChange={(i) => changeNav(NAV_META[tabs[i]].nav)} />
           </>
         )}
         {dialogs}
@@ -440,7 +466,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
   return (
     <Box sx={{ display: 'flex', height: '100dvh', bgcolor: 'background.default' }}>
-      {isDesktop && <NavRail value={nav} onChange={changeNav} />}
+      {isDesktop && <NavRail value={nav} onChange={changeNav} tabs={tabs} />}
 
       <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {verifyBanner}
@@ -494,6 +520,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{friendsEl}</Box>}
             {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}><ServicesTab userId={myId} /></Box>}
             {nav === 3 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
+            {nav === 5 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 0.5, md: 4 } }}><CallsTab myId={myId} /></Box>}
             {nav === 4 && (
               <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
                 {profileEl}
@@ -509,7 +536,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             sx={{ bgcolor: (t) => t.m3.surface2, pb: 'env(safe-area-inset-bottom, 0px)', borderTop: '1px solid', borderColor: 'divider', flexShrink: 0 }}
           >
             <BottomNavigation
-              value={nav} onChange={(e, v) => changeNav(v)} showLabels
+              value={tabIndex} onChange={(e, v) => changeNav(NAV_META[tabs[v]].nav)} showLabels
               sx={{
                 height: 72, bgcolor: 'transparent', alignItems: 'flex-start', pt: 1.25,
                 '& .MuiBottomNavigationAction-root': { minWidth: 0, maxWidth: 'none', pt: 0, color: 'text.secondary', gap: 0.5 },
@@ -520,7 +547,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 '& .Mui-selected .MuiSvgIcon-root': { bgcolor: 'primary.container', color: 'primary.onContainer' },
               }}
             >
-              {NAV_ITEMS.map((item) => <BottomNavigationAction key={item.label} label={item.label} icon={item.icon} />)}
+              {tabs.map((id) => <BottomNavigationAction key={id} label={NAV_META[id].label} icon={NAV_META[id].icon} />)}
             </BottomNavigation>
           </Paper>
         )}
