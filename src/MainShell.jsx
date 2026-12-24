@@ -279,7 +279,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     />
   );
   const profileEl = (
-    <ProfileTab profile={profile} username={username} onLogout={onLogout} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
+    <ProfileTab profile={profile} username={username} onProfileRefresh={onProfileRefresh} myId={myId} isAdmin={isAdmin} />
   );
 
   const verifyBanner = <VerifyBanner profile={profile} onMore={() => setMailFull(true)} />;
@@ -319,7 +319,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
           <IconButton onClick={() => setSearchOpen(false)}><ArrowBackRoundedIcon /></IconButton>
           <Box sx={{ flex: 1 }}>
             <Findline
-              myId={myId} autoFocus onError={setSnackbar} onFriendsChanged={friendsChanged}
+              myId={myId} autoFocus fullArea onError={setSnackbar} onFriendsChanged={friendsChanged}
               onOpenChat={(chatId, p) => { openChatFromFindline(chatId, p); setSearchOpen(false); }}
             />
           </Box>
@@ -338,7 +338,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
 
   const settingsEl = (
     <SettingsTab
-      onLogout={onLogout} myId={myId} profile={profile} email={session.user.email}
+      onLogout={onLogout} myId={myId} profile={profile} email={session.user.email} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length}
       onProfileRefresh={onProfileRefresh} onOpenSearch={() => setSearchOpen(true)}
       isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
     />
@@ -377,7 +377,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             5: <CallsTab myId={myId} />,
             3: <IosSettings
               profile={profile} username={username} email={session.user.email} myId={myId}
-              onProfileRefresh={onProfileRefresh} onLogout={onLogout}
+              onProfileRefresh={onProfileRefresh} onLogout={onLogout} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length}
               onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(4)}
               isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
             />,
@@ -433,7 +433,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
               {nav === 3 && (
                 <IosSettings
                   profile={profile} username={username} email={session.user.email} myId={myId}
-                  onProfileRefresh={onProfileRefresh} onLogout={onLogout}
+                  onProfileRefresh={onProfileRefresh} onLogout={onLogout} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length}
                   onOpenSearch={() => setSearchOpen(true)} onOpenProfile={() => setNav(4)}
                   isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
@@ -483,7 +483,6 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   <Tooltip title="Создать группу или канал">{plusButton}</Tooltip>
                   <Tooltip title="Mail — центр уведомлений">{bell(24)}</Tooltip>
                   <FindlyAvatar src={profile?.avatar_url} name={fullName} seed={username} size={36} sx={{ ml: 0.5, cursor: 'pointer' }} onClick={() => setNav(4)} />
-                  <Tooltip title="Выйти из аккаунта"><IconButton onClick={onLogout}><LogoutRoundedIcon /></IconButton></Tooltip>
                 </>
               ) : (
                 <>
