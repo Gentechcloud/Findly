@@ -19,6 +19,7 @@ import useBubbleSx from '../../theme/useBubble';
 import { NOSTALGIA_WALLPAPERS, nostalgiaWallpaper } from '../../theme/nostalgiaTokens';
 
 import Stack from '../../components/common/Stack';
+import { NavBarEditor } from './NavBarSettings';
 function Block({ title, children }) {
   return (
     <Box sx={{ mb: 2.5, minWidth: 0, maxWidth: '100%' }}>
@@ -194,6 +195,10 @@ export default function AppearanceSettings() {
         </Stack>
       </Block>
 
+      <Block title="Нижняя панель (телефон)">
+        <NavBarEditor />
+      </Block>
+
       <Block title="Стиль интерфейса">
         <ToggleButtonGroup
           exclusive fullWidth size="small" value={a.uiStyle}
@@ -202,12 +207,14 @@ export default function AppearanceSettings() {
           <ToggleButton value="ios">iOS</ToggleButton>
           <ToggleButton value="material">Material 3</ToggleButton>
           <ToggleButton value="nostalgia" data-testid="style-nostalgia">Nostalgia</ToggleButton>
+          <ToggleButton value="ant" data-testid="style-ant">Ant</ToggleButton>
         </ToggleButtonGroup>
         <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
           iOS-раскладка (нижняя панель вкладок, сгруппированные списки) включается на телефоне.
           Цвета и шрифты меняются везде, на компьютере раскладка остаётся прежней.
           Nostalgia — стиль Frutiger Aero (Windows 7 Aero, Aqua, Windows XP): на телефоне это глянцевая тема,
-          а на компьютере весь сайт превращается в старый форум с окнами для чатов.
+          а на компьютере весь сайт превращается в старый форум с закреплённым окном вывода.
+          Ant — стиль Claude (Anthropic): тёплая бумага, терракотовый акцент, засечки в заголовках, чужие сообщения без пузырей.
         </Typography>
       </Block>
 

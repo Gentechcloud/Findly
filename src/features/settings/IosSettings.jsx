@@ -12,6 +12,8 @@ import EmojiEmotionsRoundedIcon from '@mui/icons-material/EmojiEmotionsRounded';
 import { IosHeader, IosBackButton, IosSection, IosRow } from '../../components/ios/IosKit';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import AppearanceSettings from './AppearanceSettings';
+import CallsSettings from './NavBarSettings';
+import CallRoundedIcon from '@mui/icons-material/CallRounded';
 import SecurityPrivacyAccount from './SecurityPrivacyAccount';
 import { useBackHandler } from '../../native';
 import { BUILD_TAG } from '../../buildInfo';
@@ -22,7 +24,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
   const [stickersOpen, setStickersOpen] = useState(false);
   useBackHandler(!!page, () => setPage(null));
 
-  const titles = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт' };
+  const titles = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт', calls: 'Звонки' };
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
 
   if (page) {
@@ -31,6 +33,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
         <IosHeader title={titles[page]} left={<IosBackButton label="Настройки" onClick={() => setPage(null)} />} />
         <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', py: 2, px: 1.5 }}>
           {page === 'appearance' && <AppearanceSettings />}
+          {page === 'calls' && <CallsSettings />}
           {page === 'privacy' && <SecurityPrivacyAccount section="privacy" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
           {page === 'account' && <SecurityPrivacyAccount section="account" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
         </Box>
@@ -58,6 +61,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
         </IosSection>
 
         <IosSection inset={58}>
+          <IosRow icon={<CallRoundedIcon />} iconColor="#34C759" title="Звонки" subtitle="Показывать в нижней панели" onClick={() => setPage('calls')} />
           <IosRow icon={<PaletteRoundedIcon />} iconColor="#FF9500" title="Оформление" onClick={() => setPage('appearance')} />
           <IosRow icon={<EmojiEmotionsRoundedIcon />} iconColor="#FF2D55" title="Стикеры" subtitle="Наборы, звуки, ссылки" onClick={() => setStickersOpen(true)} />
           <IosRow icon={<LockRoundedIcon />} iconColor="#8E8E93" title="Приватность и безопасность" onClick={() => setPage('privacy')} />
@@ -78,6 +82,7 @@ export default function IosSettings({ profile, username, email, myId, onProfileR
         <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', opacity: 0.7 }}>
           Findly · сборка {BUILD_TAG}
         </Typography>
+        <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', opacity: 0.7 }} data-testid="made-by-claude">Мессенджер создан Claude (Anthropic)</Typography>
       </Box>
     </Box>
   );

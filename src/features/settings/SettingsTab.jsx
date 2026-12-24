@@ -11,6 +11,8 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SecurityPrivacyAccount from './SecurityPrivacyAccount';
 import AppearanceSettings from './AppearanceSettings';
+import CallsSettings from './NavBarSettings';
+import CallRoundedIcon from '@mui/icons-material/CallRounded';
 import { BUILD_TAG } from '../../buildInfo';
 import StickersManager from '../stickers/StickersManager';
 import { useBackHandler } from '../../native';
@@ -37,7 +39,7 @@ function Group({ children }) {
   return <Box sx={{ borderRadius: '20px', overflow: 'hidden', bgcolor: (t) => t.m3.surface1, '& > * + *': { borderTop: '1px solid', borderColor: 'divider' } }}>{children}</Box>;
 }
 
-const PAGE_TITLES = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт' };
+const PAGE_TITLES = { appearance: 'Оформление', privacy: 'Приватность и безопасность', account: 'Аккаунт', calls: 'Звонки' };
 
 // Настройки на Material: категории, как на iOS, вместо одного длинного меню
 export default function SettingsTab({ onLogout, myId, profile, email, onProfileRefresh, onOpenSearch, isAdmin, isStaff, onOpenStaff, onOpenCode, onOpenAdmin }) {
@@ -53,6 +55,7 @@ export default function SettingsTab({ onLogout, myId, profile, email, onProfileR
           <Typography variant="titleLarge">{PAGE_TITLES[page]}</Typography>
         </Box>
         {page === 'appearance' && <AppearanceSettings />}
+        {page === 'calls' && <CallsSettings />}
         {page === 'privacy' && <SecurityPrivacyAccount section="privacy" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
         {page === 'account' && <SecurityPrivacyAccount section="account" myId={myId} profile={profile} email={email} onProfileRefresh={onProfileRefresh} />}
       </Stack>
@@ -67,6 +70,7 @@ export default function SettingsTab({ onLogout, myId, profile, email, onProfileR
       <Group>
         <Row icon={<PersonRoundedIcon />} color="#4355B9" title="Аккаунт" subtitle="Пароль, ник, почта" onClick={() => setPage('account')} />
         <Row icon={<LockRoundedIcon />} color="#6B7280" title="Приватность и безопасность" subtitle="Публичность, уведомления, Mail, чёрный список" onClick={() => setPage('privacy')} />
+        <Row icon={<CallRoundedIcon />} color="#10B981" title="Звонки" subtitle="Показывать в нижней панели" onClick={() => setPage('calls')} />
         <Row icon={<PaletteRoundedIcon />} color="#F59E0B" title="Оформление" subtitle="Тема, цвета, обои, размер текста" onClick={() => setPage('appearance')} />
       </Group>
 
@@ -84,6 +88,7 @@ export default function SettingsTab({ onLogout, myId, profile, email, onProfileR
       <Button variant="outlined" color="error" onClick={onLogout} sx={{ alignSelf: 'center' }}>Выйти из аккаунта</Button>
 
       <Typography variant="labelSmall" color="text.secondary" sx={{ textAlign: 'center', opacity: 0.6 }}>Findly · сборка {BUILD_TAG}</Typography>
+      <Typography variant="labelSmall" color="text.secondary" sx={{ textAlign: 'center', opacity: 0.6 }} data-testid="made-by-claude">Мессенджер создан Claude (Anthropic)</Typography>
     </Stack>
   );
 }

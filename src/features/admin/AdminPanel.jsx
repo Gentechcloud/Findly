@@ -20,6 +20,7 @@ import AdminEconomy from './AdminEconomy';
 import AdminSault from './AdminSault';
 import AdminItems from './AdminItems';
 import AdminTreasury from './AdminTreasury';
+import AdminForum from './AdminForum';
 
 const BAN_OPTIONS = [
   { minutes: 30, label: '30 минут' }, { minutes: 60, label: '1 час' }, { minutes: 1440, label: '24 часа' },
@@ -46,6 +47,9 @@ function auditText(e) {
     case 'grant_sault': return `${a} начислил(а) Sault ${t}: ${e.details || ''}`;
     case 'debit_sault': return `${a} списал(а) Sault у ${t}: ${e.details || ''}`;
     case 'create_item': return `${a} создал(а) предмет: ${e.details || ''}`;
+    case 'forum_delete': return `${a} удалил(а) на форуме (${e.details || ''}) у ${t}`;
+    case 'forum_close': return `${a} закрыл(а) на форуме (${e.details || ''}) ${t}`;
+    case 'forum_open': return `${a} открыл(а) на форуме (${e.details || ''}) ${t}`;
     case 'staff': return `${a} ${e.details || ''} модератора ${t}`;
     case 'treasury_payout': return `${a} выплатил(а) из казны ${t}: ${e.details || ''}`;
     case 'add_to_chat': return `${a} добавил(а) аккаунты в чат: ${e.details || ''}`;
@@ -241,7 +245,7 @@ function UserDetail({ user, onClose, onChanged }) {
 }
 
 // Панель разработчика: аккаунты, галочки, блокировки, удаление, журнал
-export default function AdminPanel({ open, onClose }) {
+export default function AdminPanel({ open, onClose, myId }) {
   const isDesktop = useMediaQuery('(min-width:900px)');
   const [tab, setTab] = useState(0);
   const [search, setSearch] = useState('');
@@ -272,7 +276,7 @@ export default function AdminPanel({ open, onClose }) {
   }, [open, search, load]);
 
   useEffect(() => {
-    if (!open || tab !== 5) return;
+    if (!open || tab !== 6) return;
     supabase.rpc('admin_get_audit', { p_limit: 80 }).then(({ data, error: err }) => {
       if (err) setError(err.message); else setAudit(data || []);
     });
@@ -290,6 +294,7 @@ export default function AdminPanel({ open, onClose }) {
         <Tab label="Sault" />
         <Tab label="Предметы" />
         <Tab label="Казна" />
+        <Tab label="Форум" />
         <Tab label="Журнал" />
       </Tabs>
 
@@ -340,8 +345,9 @@ export default function AdminPanel({ open, onClose }) {
         {tab === 2 && <AdminSault />}
         {tab === 3 && <AdminItems />}
         {tab === 4 && <AdminTreasury />}
+        {tab === 5 && <AdminForum myId={myId} />}
 
-        {tab === 5 && (
+        {tab === 6 && (
           audit === null ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
             : audit.length === 0 ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>Пока пусто.</Typography>
               : (

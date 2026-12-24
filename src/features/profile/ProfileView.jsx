@@ -47,7 +47,7 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
 
   const load = useCallback(async () => {
     const [{ data: p }, { data: s }, { data: ps }] = await Promise.all([
-      supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, bio, is_verified, badge, avatar_visibility').eq('id', userId).maybeSingle(),
+      supabase.from('profiles').select('id, username, first_name, last_name, avatar_url, bio, is_verified, badge, avatar_visibility, banner_url, epaulette_color').eq('id', userId).maybeSingle(),
       supabase.rpc('get_profile_summary', { p_user: userId }),
       supabase.rpc('get_profile_posts', { p_user: userId }),
     ]);
@@ -83,9 +83,24 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
 
   return (
     <Box sx={{ width: '100%' }}>
-      <Stack alignItems="center" spacing={1.25} sx={{ textAlign: 'center', mb: 2 }}>
-        <FindlyAvatar src={avatarSrc} name={`${prof.first_name || ''} ${prof.last_name || ''}`} seed={prof.username} size={92} />
-        <Box>
+      {/* Баннер (фото/гиф) на слое ниже, аватар — в правом углу, звание и рейтинг — на баннере */}
+      <Box sx={{ position: 'relative', mb: '52px' }} data-testid="profile-header">
+        <Box sx={{ height: { xs: 132, sm: 170 }, borderRadius: '20px', overflow: 'hidden', position: 'relative', background: (t) => `linear-gradient(135deg, ${t.palette.primary.main}, ${t.palette.primary.container || t.palette.primary.dark})` }}>
+          {prof.banner_url && <Box component="img" src={prof.banner_url} alt="" data-testid="profile-banner" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
+          <Box sx={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.45))' }} />
+        </Box>
+        {canView && summary && (
+          <Box sx={{ position: 'absolute', left: 12, bottom: 10 }}>
+            <RatingChip rating={summary.rating} customColor={prof.epaulette_color} large />
+          </Box>
+        )}
+        <Box sx={{ position: 'absolute', right: 16, bottom: -44, borderRadius: '50%', p: '4px', bgcolor: 'background.default' }}>
+          <FindlyAvatar src={avatarSrc} name={`${prof.first_name || ''} ${prof.last_name || ''}`} seed={prof.username} size={92} />
+        </Box>
+      </Box>
+
+      <Stack alignItems="flex-start" spacing={1.25} sx={{ textAlign: 'left', mb: 2, pr: '8px' }}>
+        <Box sx={{ pr: '112px' }}>
           <Typography sx={{ fontSize: 22, fontWeight: 700 }}>
             {prof.first_name} {prof.last_name}{prof.is_verified && <VerifiedBadge badge={prof.badge} size={20} />}
           </Typography>
@@ -94,7 +109,6 @@ export default function ProfileView({ userId, myId, isAdmin, onEdit, refreshKey 
 
         {canView && summary && (
           <>
-            <RatingChip rating={summary.rating} />
             <ButtonBase
               onClick={() => setMusicOpen(true)} aria-label={isMe ? 'Моя музыка' : 'Музыка'} data-testid="music-row"
               sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.5, height: 32, borderRadius: 999, bgcolor: (t) => t.m3.surface2, fontWeight: 700, fontSize: 14 }}

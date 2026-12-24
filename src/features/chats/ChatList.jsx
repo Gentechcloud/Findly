@@ -12,6 +12,7 @@ import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
 import BookmarkRoundedIcon from '@mui/icons-material/BookmarkRounded';
+import StoriesBar from '../stories/StoriesBar';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
@@ -41,7 +42,7 @@ function previewFor(m) {
   return m.content;
 }
 
-export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved, archive = false, onArchiveBack, dense }) {
+export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved, archive = false, onArchiveBack, dense, myProfile }) {
   const [allChats, setAllChats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState(null);       // { x, y, item }
@@ -210,6 +211,7 @@ export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, i
 
   return (
     <>
+      {!archive && myProfile && <StoriesBar myId={myId} myProfile={myProfile} />}
       {archive && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1, borderBottom: '0.5px solid', borderColor: 'divider' }}>
           <ArchiveOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />

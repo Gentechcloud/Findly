@@ -48,6 +48,7 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
   const [error, setError] = useState('');
   const [cooldown, setCooldown] = useState(0);
   const timer = useRef(null);
@@ -56,9 +57,24 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
   useEffect(() => { if (open) { setSent(false); setCode(''); setError(''); } }, [open]);
   useEffect(() => () => clearInterval(timer.current), []);
 
-  async function sendCode() {
+  // Только ссылка, без кода: письмо Supabase с активационной ссылкой
+  async function sendLink() {
     setError(''); setBusy(true);
     const { error: err } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL || '/'}` } });
+    setBusy(false);
+    if (err) { setError(/rate|seconds|too many/i.test(err.message) ? 'Слишком часто. Подождите минуту и попробуйте снова.' : err.message); return; }
+    setSent(true); setLinkSent(true); setCooldown(60);
+    clearInterval(timer.current);
+    timer.current = setInterval(() => setCooldown((c) => { if (c <= 1) { clearInterval(timer.current); return 0; } return c - 1; }), 1000);
+  }
+
+  async function sendCode() {
+    setError(''); setBusy(true);
+    // 1) код отправляет сама база (Brevo); 2) если почта в базе не настроена — обычное письмо Supabase со ссылкой
+    let { error: err } = await supabase.rpc('request_email_code');
+    if (err && /MAIL_NOT_CONFIGURED/.test(err.message)) {
+      ({ error: err } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL || '/'}` } }));
+    }
     setBusy(false);
     if (err) { setError(/rate|seconds|too many/i.test(err.message) ? 'Слишком часто. Подождите минуту и попробуйте снова.' : err.message); return; }
     setSent(true); setCooldown(60);
@@ -68,11 +84,16 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
 
   async function confirm() {
     setError(''); setBusy(true);
-    const { error: err } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
-    if (err) { setBusy(false); setError('Неверный или просроченный код.'); return; }
-    const { error: rpcErr } = await supabase.rpc('confirm_my_email');
+    const token = code.trim();
+    let { error: err } = await supabase.rpc('confirm_email_code', { p_code: token });
+    if (err && !/код|попыт|вой/i.test(err.message)) {
+      // кода от базы нет — пробуем одноразовый код Supabase
+      const r = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+      if (r.error) { setBusy(false); setError('Неверный или просроченный код.'); return; }
+      ({ error: err } = await supabase.rpc('confirm_my_email'));
+    }
     setBusy(false);
-    if (rpcErr) { setError(rpcErr.message); return; }
+    if (err) { setError(err.message); return; }
     onVerified?.();
     onClose();
   }
@@ -99,10 +120,18 @@ export function VerifyEmailDialog({ open, onClose, email, onVerified }) {
           <>
             <Typography>Отправим 6-значный код на <b>{email}</b>.</Typography>
             <Button variant="contained" size="large" onClick={sendCode} disabled={busy}>{busy ? <CircularProgress size={22} color="inherit" /> : 'Отправить код'}</Button>
+            <Typography sx={{ textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>или без кода — одной ссылкой</Typography>
+            <Button variant="outlined" size="large" onClick={sendLink} disabled={busy} data-testid="send-link">Отправить ссылку для активации</Button>
+          </>
+        ) : linkSent ? (
+          <>
+            <Typography>Мы отправили письмо со ссылкой на <b>{email}</b>. Откройте его на этом устройстве и нажмите ссылку — аккаунт активируется. Вернувшись сюда, нажмите кнопку ниже.</Typography>
+            <Button variant="contained" size="large" onClick={checkLink} disabled={busy}>{busy ? <CircularProgress size={22} color="inherit" /> : 'Я нажал(а) ссылку из письма'}</Button>
+            <Button onClick={sendLink} disabled={busy || cooldown > 0}>{cooldown > 0 ? `Отправить ссылку ещё раз через ${cooldown} с` : 'Отправить ссылку ещё раз'}</Button>
           </>
         ) : (
           <>
-            <Typography>Введите код из письма, отправленного на <b>{email}</b>. Если в письме нет кода, просто нажмите ссылку в нём — аккаунт подтвердится сам.</Typography>
+            <Typography>Введите код из письма, отправленного на <b>{email}</b>. Если в письме вместо кода только ссылка — нажмите её.</Typography>
             <TextField
               autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000" slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'one-time-code', 'aria-label': 'Код из письма', style: { letterSpacing: 10, fontSize: 28, textAlign: 'center' } } }}

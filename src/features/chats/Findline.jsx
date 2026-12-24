@@ -16,6 +16,8 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
+import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
+import { openForum } from '../../lib/links';
 
 import Stack from '../../components/common/Stack';
 export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus }) {
@@ -23,6 +25,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [messageResults, setMessageResults] = useState([]);
+  const [forumResults, setForumResults] = useState([]);
   const [userResult, setUserResult] = useState(null);
   const [relStatus, setRelStatus] = useState(null);
   const [userNotFound, setUserNotFound] = useState(false);
@@ -30,7 +33,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
 
   useEffect(() => {
     const q = query.trim();
-    if (!q) { setMessageResults([]); setUserResult(null); setUserNotFound(false); setRelStatus(null); return; }
+    if (!q) { setForumResults([]); setMessageResults([]); setUserResult(null); setUserNotFound(false); setRelStatus(null); return; }
 
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -44,12 +47,15 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
           .maybeSingle();
         setUserResult(data || null);
         setUserNotFound(!data && exactUsername.length > 0);
-        setMessageResults([]);
+        setMessageResults([]); setForumResults([]);
         if (data) {
           const { data: status } = await supabase.rpc('relationship_status', { other_username: exactUsername });
           setRelStatus(status);
         }
       } else {
+        // Findline ищет и по местному «браузеру» — форуму
+        const { data: fr } = await supabase.rpc('forum_search', { p_q: q });
+        setForumResults(Array.isArray(fr) ? fr.slice(0, 10) : []);
         const { data: myChats } = await supabase
           .from('chat_participants')
           .select('chat_id, chats:chat_id (id, type, title)')
@@ -105,7 +111,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
   function close() {
     setOpen(false);
     setQuery('');
-    setMessageResults([]);
+    setMessageResults([]); setForumResults([]);
     setUserResult(null);
     setUserNotFound(false);
     setRelStatus(null);
@@ -133,7 +139,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
         <Paper sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderRadius: 999, bgcolor: 'action.hover', border: 'none' }}>
           <SearchRoundedIcon fontSize="small" />
           <InputBase
-            placeholder="Findline — поиск чатов, сообщений, @ников"
+            placeholder="Findline — чаты, сообщения, форум, @ники"
             fullWidth value={query}
             autoFocus={autoFocus}
             onFocus={() => setOpen(true)}
@@ -186,7 +192,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
                   </Typography>
                 </Box>
               ) : null
-            ) : messageResults.length > 0 ? (
+            ) : messageResults.length > 0 || forumResults.length > 0 ? (
               <List disablePadding>
                 {messageResults.map((m) => (
                   <ListItemButton key={m.id} onClick={() => { onOpenChat(m.chat_id); close(); }} sx={{ py: 1.25, px: 2 }}>
@@ -194,6 +200,17 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
                       <Typography variant="labelSmall" color="primary.main" noWrap>{m.chatName}</Typography>
                       <Typography variant="bodyMedium" noWrap>{m.content}</Typography>
                       <Typography variant="labelSmall" color="text.secondary">{new Date(m.created_at).toLocaleString()}</Typography>
+                    </Stack>
+                  </ListItemButton>
+                ))}
+                {forumResults.length > 0 && <Typography variant="labelSmall" color="text.secondary" sx={{ px: 2, pt: 1, display: 'block' }}>Форум</Typography>}
+                {forumResults.map((f, i) => (
+                  <ListItemButton key={`f${i}`} data-testid="findline-forum-result" onClick={() => { openForum({ topicId: f.topic_id, threadId: f.thread_id }); close(); }} sx={{ py: 1.25, px: 2, gap: 1.25 }}>
+                    <ForumRoundedIcon fontSize="small" color="primary" />
+                    <Stack sx={{ minWidth: 0 }}>
+                      <Typography variant="bodyMedium" noWrap>{f.title}</Typography>
+                      {f.snippet && <Typography variant="labelSmall" color="text.secondary" noWrap>{f.snippet}</Typography>}
+                      <Typography variant="labelSmall" color="text.secondary">{f.kind === 'topic' ? 'Тема' : f.kind === 'thread' ? 'Тред' : 'Ответ'} · @{f.author}</Typography>
                     </Stack>
                   </ListItemButton>
                 ))}

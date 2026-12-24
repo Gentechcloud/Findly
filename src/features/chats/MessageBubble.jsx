@@ -125,13 +125,14 @@ export function MessageContent({ message, mine, textSize }) {
   if (isAudioFile(message)) return <AudioFileCard message={message} mine={mine} textSize={textSize} />;
   if (message.message_type === 'file') {
     return (
-      <ButtonBase onClick={() => downloadUrl(message.attachment_url, message.attachment_name)} sx={{ gap: 1, textAlign: 'left', color: 'inherit', borderRadius: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 200 }} data-testid="file-card">
         <InsertDriveFileRoundedIcon />
-        <Stack sx={{ minWidth: 0 }}>
+        <Stack sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="bodyMedium" noWrap sx={{ fontSize: textSize }}>{message.attachment_name}</Typography>
           <Typography variant="labelSmall" sx={{ opacity: 0.8 }}>{formatSize(message.attachment_size)}</Typography>
         </Stack>
-      </ButtonBase>
+        <IconButton size="small" aria-label="Скачать файл" data-testid="file-download" onClick={() => downloadUrl(message.attachment_url, message.attachment_name)} sx={{ color: 'inherit', bgcolor: 'rgba(128,128,128,0.2)' }}><DownloadRoundedIcon fontSize="small" /></IconButton>
+      </Stack>
     );
   }
   return <Typography sx={{ wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontSize: textSize, lineHeight: 1.35 }}>{message.content}</Typography>;

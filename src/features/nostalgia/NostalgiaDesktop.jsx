@@ -23,6 +23,7 @@ import { nostalgiaWallpaper } from '../../theme/nostalgiaTokens';
 import { MailInbox } from '../friends/MailCenter';
 import WalletDialog from '../wallet/WalletDialog';
 import WalletCard from '../wallet/WalletCard';
+import ForumView from '../forum/ForumView';
 import { useWallet, formatSault } from '../wallet/walletLib';
 import MyMusicDialog from '../music/MyMusicDialog';
 import MarketDialog from '../market/MarketDialog';
@@ -82,9 +83,10 @@ const VIEWS = [
   { id: 'mail', title: 'Mail', icon: <MailRoundedIcon fontSize="small" /> },
   { id: 'friends', title: 'Друзья', icon: <PeopleAltRoundedIcon fontSize="small" /> },
   { id: 'services', title: 'Сервисы', icon: <AppsRoundedIcon fontSize="small" /> },
+  { id: 'forum', title: 'Форум', icon: <ForumRoundedIcon fontSize="small" /> },
   { id: 'market', title: 'Торговая площадка', icon: <StorefrontRoundedIcon fontSize="small" /> },
 ];
-const SERVICE_TO_VIEW = { market: 'market', rss: 'news' };
+const SERVICE_TO_VIEW = { market: 'market', rss: 'news', forum: 'forum' };
 const VIEW_KEY = 'findly-nost-view';
 
 const chatTitle = (c) => (c.type === 'saved' ? 'Избранное' : c.title || [c.profile?.first_name, c.profile?.last_name].filter(Boolean).join(' ') || (c.profile?.username ? `@${c.profile.username}` : 'Чат'));
@@ -124,10 +126,17 @@ export default function NostalgiaDesktop({
   const look = LOOKS[wall] || LOOKS.aqua;
   const [view, setView] = useState(() => { try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some((x) => x.id === v) ? v : 'home'; } catch { return 'home'; } });
   const [chat, setChat] = useState(null);
+  const [forumTarget, setForumTarget] = useState(null);
 
   useEffect(() => { try { localStorage.setItem(VIEW_KEY, view); } catch { /* ignore */ } }, [view]);
   // Выбранный чат открывается в том же окне вывода
   useEffect(() => { if (activeChat) { setChat(activeChat); setView('chat'); onActiveHandled?.(); } }, [activeChat, onActiveHandled]);
+
+  useEffect(() => {
+    const h = (e) => { setForumTarget(e.detail || null); setNav(0); setView('forum'); };
+    window.addEventListener('findly:open-forum', h);
+    return () => window.removeEventListener('findly:open-forum', h);
+  }, [setNav]);
 
   const openView = (id) => { setNav(0); setView(SERVICE_TO_VIEW[id] || id); };
   const current = view === 'chat' && chat ? { id: 'chat', title: chatTitle(chat), icon: <ChatBubbleRoundedIcon fontSize="small" /> } : (VIEWS.find((v) => v.id === view) || VIEWS[0]);
@@ -143,6 +152,7 @@ export default function NostalgiaDesktop({
       case 'mail': return <Embed><MailInbox open onClose={() => setView('home')} myId={myId} profile={profile} onVerify={onVerify} /></Embed>;
       case 'friends': return <Box sx={{ overflowY: 'auto', flex: 1 }}>{friendsEl}</Box>;
       case 'services': return <Box sx={{ overflowY: 'auto', p: 1.5 }}><ServicesTab compact userId={userId} onOpen={openView} /></Box>;
+      case 'forum': return <ForumView myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />;
       case 'market': return <Embed><MarketDialog open onClose={() => setView('home')} /></Embed>;
       default: return <Home userId={userId} walletName={walletName} onOpen={openView} />;
     }
