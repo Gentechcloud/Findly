@@ -1,6 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { copyFileSync, existsSync } from 'node:fs'
+
+// GitHub Pages: для адресов вида /Findly/forum/thread/17 отдаёт 404.html — кладём туда копию index.html,
+// чтобы приложение открывалось по любой ссылке форума.
+const spa404 = {
+  name: 'findly-spa-404',
+  apply: 'build',
+  closeBundle() { if (existsSync('dist/index.html')) copyFileSync('dist/index.html', 'dist/404.html'); },
+};
 
 // base берётся из переменной окружения VITE_BASE_PATH, которую
 // подставляет GitHub Actions (см. .github/workflows/deploy.yml) —
@@ -12,6 +21,7 @@ const isAndroidBuild = process.env.VITE_TARGET === 'android';
 export default defineConfig({
   plugins: [
     react(),
+    spa404,
     !isAndroidBuild && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],

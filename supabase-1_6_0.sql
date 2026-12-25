@@ -291,6 +291,7 @@ end; $$;
 grant execute on function public.forum_resolve_report(uuid) to authenticated;
 
 -- Списки
+drop function if exists public.forum_list_topics();
 create or replace function public.forum_list_topics()
 returns table (id uuid, title text, description text, created_by uuid, author text, closed boolean, pinned boolean, created_at timestamptz, thread_count bigint, last_activity timestamptz)
 language sql stable security definer set search_path = public as $$
@@ -303,6 +304,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.forum_list_topics() to authenticated;
 
+drop function if exists public.forum_list_threads(uuid);
 create or replace function public.forum_list_threads(p_topic uuid)
 returns table (id uuid, topic_id uuid, title text, body text, attachments jsonb, created_by uuid, author text, author_avatar text, closed boolean, pinned boolean, created_at timestamptz, last_post_at timestamptz, post_count int)
 language sql stable security definer set search_path = public as $$
@@ -313,6 +315,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.forum_list_threads(uuid) to authenticated;
 
+drop function if exists public.forum_list_posts(uuid);
 create or replace function public.forum_list_posts(p_thread uuid)
 returns table (id uuid, author_id uuid, author text, author_name text, author_avatar text, author_verified boolean, content text, attachments jsonb, reply_to uuid, created_at timestamptz)
 language sql stable security definer set search_path = public as $$
