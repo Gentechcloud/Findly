@@ -9,7 +9,7 @@ import { openForum } from '../../lib/links';
 
 // Вкладка «Сервисы»: сюда добавляются дополнительные возможности Findly. Пока — торговая площадка.
 export const SERVICES = [
-  { id: 'forum', title: 'Форум', hint: 'Темы, треды и обсуждения', icon: <ForumRoundedIcon />, color: '#3B82F6' },
+  { id: 'forum', title: 'Форум', hint: 'Форум: темы, треды, ссылки', icon: <ForumRoundedIcon />, color: '#3B82F6' },
   { id: 'market', title: 'Торговая площадка', hint: 'Предметы, обмены, рынок за Sault', icon: <StorefrontRoundedIcon />, color: '#F59E0B' },
   { id: 'rss', title: 'Новости (RSS)', hint: 'Ваши ленты в одном месте', icon: <RssFeedRoundedIcon />, color: '#EF6C00' },
 ];
