@@ -17,6 +17,7 @@ import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
+import { stripRich } from '../../lib/richText';
 import { openForum } from '../../lib/links';
 
 import Stack from '../../components/common/Stack';
@@ -210,7 +211,7 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
                   <ListItemButton key={m.id} onClick={() => { onOpenChat(m.chat_id); close(); }} sx={{ py: 1.25, px: 2 }}>
                     <Stack sx={{ minWidth: 0 }}>
                       <Typography variant="labelSmall" color="primary.main" noWrap>{m.chatName}</Typography>
-                      <Typography variant="bodyMedium" noWrap>{m.content}</Typography>
+                      <Typography variant="bodyMedium" noWrap>{stripRich(m.content)}</Typography>
                       <Typography variant="labelSmall" color="text.secondary">{new Date(m.created_at).toLocaleString()}</Typography>
                     </Stack>
                   </ListItemButton>

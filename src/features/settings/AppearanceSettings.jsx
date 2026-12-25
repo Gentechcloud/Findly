@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Typography,
@@ -7,6 +7,7 @@ import {
   ToggleButtonGroup,
   Button,
   ButtonBase,
+  TextField,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
@@ -83,6 +84,9 @@ export default function AppearanceSettings() {
   const theme = useTheme();
   const fileRef = useRef(null);
   const currentAccent = (a.accent || a.defaultAccent).toLowerCase();
+  const isCustomAccent = !accentPresets.some((p) => p.primary.toLowerCase() === currentAccent);
+  const [hexDraft, setHexDraft] = useState(currentAccent);
+  useEffect(() => { setHexDraft(currentAccent); }, [currentAccent]);
 
   async function pickWallpaper(e) {
     const file = e.target.files?.[0];
@@ -173,7 +177,20 @@ export default function AppearanceSettings() {
               </ButtonBase>
             );
           })}
+          {/* Свой цвет: любой оттенок из палитры или HEX */}
+          <Box component="label" title="Свой цвет" data-testid="accent-custom" sx={{ position: 'relative', width: 30, height: 30, borderRadius: '50%', cursor: 'pointer', overflow: 'hidden', outline: isCustomAccent ? '2px solid' : 'none', outlineColor: 'text.primary', outlineOffset: 2, background: isCustomAccent ? currentAccent : 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)' }}>
+            <input type="color" value={/^#[0-9a-f]{6}$/i.test(currentAccent) ? currentAccent : '#4355b9'} aria-label="Выбрать свой цвет акцента" onChange={(e) => a.setAccent(e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} />
+            {isCustomAccent && <CheckRoundedIcon sx={{ fontSize: 18, color: '#fff', position: 'absolute', inset: 0, m: 'auto' }} />}
+          </Box>
         </Box>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
+          <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>Свой цвет (HEX)</Typography>
+          <TextField
+            size="small" value={hexDraft} placeholder="#C15F3C" sx={{ width: 120 }} data-testid="accent-hex"
+            onChange={(e) => { const v = e.target.value.trim(); setHexDraft(v); if (/^#[0-9a-f]{6}$/i.test(v)) a.setAccent(v); }}
+            slotProps={{ htmlInput: { maxLength: 7, 'aria-label': 'HEX-код цвета акцента' } }}
+          />
+        </Stack>
       </Block>
 
       <Block title="Панель ввода сообщения">

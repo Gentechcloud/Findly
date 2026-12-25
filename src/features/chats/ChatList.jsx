@@ -12,6 +12,7 @@ import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
 import BookmarkRoundedIcon from '@mui/icons-material/BookmarkRounded';
+import { stripRich } from '../../lib/richText';
 import StoriesBar from '../stories/StoriesBar';
 import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
@@ -39,7 +40,7 @@ function previewFor(m) {
   if (m.message_type === 'file') return '📎 Файл';
   if (m.message_type === 'sticker') return '🙂 Стикер';
   if (m.message_type === 'video_note') return '⭕ Видеосообщение';
-  return m.content;
+  return stripRich(m.content);
 }
 
 export default function ChatList({ myId, activeChatId, onOpenChat, refreshKey, ios, onChatRemoved, archive = false, onArchiveBack, dense, myProfile }) {

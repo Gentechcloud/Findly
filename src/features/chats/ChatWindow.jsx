@@ -48,6 +48,7 @@ import FEdit from '../fedit/FEdit';
 import { ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
 import { isMediaFile, isImageFile, isVideoFile, withType } from '../../lib/mediaKind';
 import AttachSheet from './AttachSheet';
+import { FormatBar } from '../../lib/richText';
 import Composer, { PlusOrb, usePanelSx } from './Composer';
 import ForwardDialog from './ForwardDialog';
 import { forwardTo, saveToFavorites } from './forwardLib';
@@ -141,6 +142,8 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
   const [hiddenIds, setHiddenIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
+  const draftRef = useRef(null);
+  const [draftFocus, setDraftFocus] = useState(false);
   const [replyingTo, setReplyingTo] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [attachAnchor, setAttachAnchor] = useState(null);
@@ -702,9 +705,11 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             />
             <Composer
               toolsTop={theme.appearance.toolsPosition === 'top'} recording={recording}
+              hintAbove={!recording && (draftFocus || draft.length > 0) ? <FormatBar getInput={() => draftRef.current} value={draft} onChange={setDraft} /> : null}
               field={(
                 <>
                   <InputBase
+                    inputRef={draftRef} onFocus={() => setDraftFocus(true)} onBlur={() => setDraftFocus(false)}
                     value={draft} onChange={(e) => setDraft(e.target.value)} multiline maxRows={5} fullWidth
                     placeholder={uploading ? 'Загрузка вложения...' : (panelSx.style === 'ios' ? 'Сообщение' : 'Написать сообщение...')} disabled={uploading} inputProps={{ 'aria-label': 'Сообщение' }}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && isDesktop) { e.preventDefault(); handleSendText(); } }}

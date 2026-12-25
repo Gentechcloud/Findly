@@ -8,8 +8,10 @@ import './index.css';
 import { AppThemeProvider } from './theme/ThemeProvider';
 import App from './App.jsx';
 import { captureIncomingLink } from './lib/links';
+import { captureForumLink } from './lib/appLinks';
 
 captureIncomingLink(); // ?join=… / ?sticker=… — запоминаем до входа в аккаунт
+captureForumLink(); // /forum/thread/17 — запоминаем и открываем после входа
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

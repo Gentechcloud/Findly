@@ -11,6 +11,7 @@ import AudiotrackRoundedIcon from '@mui/icons-material/AudiotrackRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import { supabase } from '../../lib/supabaseClient';
 import { downloadUrl } from '../../native';
+import { RichText } from '../../lib/richText';
 
 export const MAX_FILE = 50 * 1024 * 1024;
 
@@ -47,12 +48,9 @@ export async function uploadForumFile(myId, file) {
 
 // Ссылки в тексте становятся кликабельными
 export function Linkified({ text, sx }) {
-  const parts = String(text || '').split(/(https?:\/\/[^\s<]+)/g);
   return (
     <Typography component="div" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 15, lineHeight: 1.45, ...sx }}>
-      {parts.map((p, i) => (/^https?:\/\//.test(p)
-        ? <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow" style={{ color: 'inherit', textDecoration: 'underline' }}>{p}</a>
-        : <span key={i}>{p}</span>))}
+      <RichText text={text} linkify />
     </Typography>
   );
 }
@@ -60,14 +58,31 @@ export function Linkified({ text, sx }) {
 // Вложения сообщения: картинки, видео, аудио, файлы, ссылки
 export function Attachments({ items }) {
   if (!items?.length) return null;
+  const dl = (a) => (
+    <IconButton size="small" aria-label="Скачать файл" data-testid="forum-download" onClick={() => downloadUrl(a.url, a.name)}
+      sx={{ bgcolor: 'rgba(128,128,128,0.25)', '&:hover': { bgcolor: 'rgba(128,128,128,0.4)' } }}><DownloadRoundedIcon fontSize="small" /></IconButton>
+  );
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 0.75 }} data-testid="forum-attachments">
       {items.map((a, i) => {
-        if (a.kind === 'image') return <Box key={i} component="a" href={a.url} target="_blank" rel="noopener noreferrer"><Box component="img" src={a.url} alt={a.name} loading="lazy" sx={{ maxWidth: '100%', maxHeight: 360, borderRadius: '12px', display: 'block' }} /></Box>;
-        if (a.kind === 'video') return <Box key={i} component="video" src={a.url} controls preload="metadata" playsInline sx={{ maxWidth: '100%', maxHeight: 360, borderRadius: '12px', bgcolor: '#000' }} />;
+        if (a.kind === 'image') return (
+          <Box key={i} sx={{ position: 'relative', alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Box component="a" href={a.url} target="_blank" rel="noopener noreferrer"><Box component="img" src={a.url} alt={a.name} loading="lazy" sx={{ maxWidth: '100%', maxHeight: 360, borderRadius: '12px', display: 'block' }} /></Box>
+            <Box sx={{ position: 'absolute', top: 6, right: 6 }}>{dl(a)}</Box>
+          </Box>
+        );
+        if (a.kind === 'video') return (
+          <Box key={i} sx={{ position: 'relative', alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Box component="video" src={a.url} controls preload="metadata" playsInline sx={{ maxWidth: '100%', maxHeight: 360, borderRadius: '12px', bgcolor: '#000', display: 'block' }} />
+            <Box sx={{ position: 'absolute', top: 6, right: 6 }}>{dl(a)}</Box>
+          </Box>
+        );
         if (a.kind === 'audio') return (
           <Box key={i} sx={{ p: 1, borderRadius: '12px', bgcolor: 'action.hover' }}>
-            <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}><AudiotrackRoundedIcon sx={{ fontSize: 16 }} />{a.name}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}><AudiotrackRoundedIcon sx={{ fontSize: 16 }} />{a.name}</Typography>
+              {dl(a)}
+            </Box>
             <Box component="audio" src={a.url} controls preload="none" sx={{ width: '100%', mt: 0.5 }} />
           </Box>
         );
@@ -83,7 +98,7 @@ export function Attachments({ items }) {
               <Typography noWrap sx={{ fontSize: 14, fontWeight: 600 }}>{a.name}</Typography>
               <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{sizeText(a.size)}</Typography>
             </Box>
-            <IconButton size="small" aria-label="Скачать файл" onClick={() => downloadUrl(a.url, a.name)}><DownloadRoundedIcon /></IconButton>
+            {dl(a)}
           </Box>
         );
       })}

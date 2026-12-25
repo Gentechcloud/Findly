@@ -66,6 +66,7 @@ import SwipeToReply from '../../components/common/SwipeToReply';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import useBubbleSx from '../../theme/useBubble';
 import { colorFromString } from '../../theme/tokens';
+import { RichText } from '../../lib/richText';
 import { downloadUrl } from '../../native';
 
 import Stack from '../../components/common/Stack';
@@ -135,7 +136,7 @@ export function MessageContent({ message, mine, textSize }) {
       </Stack>
     );
   }
-  return <Typography sx={{ wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontSize: textSize, lineHeight: 1.35 }}>{message.content}</Typography>;
+  return <Typography sx={{ wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontSize: textSize, lineHeight: 1.35 }}><RichText text={message.content} linkify /></Typography>;
 }
 
 export default function MessageBubble({
