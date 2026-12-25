@@ -63,7 +63,8 @@ import WinMobile from './features/nostalgia/WinMobile';
 import AccountSwitcher from './features/accounts/AccountSwitcher';
 import { VerifyBanner, VerifyEmailDialog } from './features/auth/VerifyEmail';
 import { makeTripleTap } from './lib/tripleTap';
-import ForumDialog from './features/forum/ForumDialog';
+import ForumPage from './features/forum/ForumPage';
+import { takePendingForumLink } from './lib/appLinks';
 import CallsTab from './features/calls/CallsTab';
 import { NAV_META, visibleTabs } from './lib/navTabs';
 import { registerBackButton, useBackHandler } from './native';
@@ -205,6 +206,15 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     window.addEventListener('findly:open-forum', h);
     return () => window.removeEventListener('findly:open-forum', h);
   }, []);
+  // Пришли по ссылке /forum/thread/17 — после входа открываем нужное место форума
+  useEffect(() => {
+    const pending = takePendingForumLink();
+    if (!pending) return;
+    supabase.rpc('forum_resolve', { p_kind: pending.kind, p_num: pending.num }).then(({ data }) => {
+      const r = Array.isArray(data) ? data[0] : data;
+      if (r) window.dispatchEvent(new CustomEvent('findly:open-forum', { detail: { topicId: r.topic_id, threadId: r.thread_id, postId: r.post_id } }));
+    });
+  }, []);
   const openChat = useCallback((chat) => { setActiveChat(chat); setNav(0); }, []);
 
   async function openChatById(chatId) {
@@ -287,7 +297,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const forumInShell = !(theme.appearance.nostalgia && isDesktop);
   const dialogs = (
     <>
-      {forumInShell && <ForumDialog open={forumOpen} onClose={() => setForumOpen(false)} myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />}
+      {forumInShell && <ForumPage open={forumOpen} onClose={() => setForumOpen(false)} myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />}
       <MailCenter
         myId={myId} anchorEl={mailAnchor} onClose={() => setMailAnchor(null)} onFriendsChanged={friendsChanged}
         profile={profile} onVerify={() => setVerifyOpen(true)} fullOpen={mailFull} onFullClose={() => setMailFull(false)}
