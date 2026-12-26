@@ -1,0 +1,85 @@
+name: Build Android APK
+
+# Запускается вручную: вкладка Actions → "Build Android APK" → Run workflow
+# (или командой `python tools/build_apk.py` — она сама запустит сборку и скачает файл).
+# APK собирается на серверах GitHub, Android Studio на вашем компьютере не нужна.
+# Готовый файл: вкладка Releases (скачивается прямо с телефона) и Artifacts запуска.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # нужно, чтобы выложить APK в Releases
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: github-pages   # отсюда берутся секреты Supabase (как в публикации сайта)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - run: npm ci
+
+      # Уведомления Android (FCM): файл из Firebase хранится в секрете GOOGLE_SERVICES_JSON.
+      # Нет секрета — приложение всё равно соберётся, но push при закрытом приложении работать не будет.
+      - name: Подключить Firebase (если секрет задан)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json подключён"
+          else
+            echo "::warning::Секрет GOOGLE_SERVICES_JSON не задан — push при закрытом приложении не будет работать (см. PUSH-SETUP.md)"
+          fi
+
+      - name: Собрать сайт и положить его внутрь Android-проекта
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_TURN_URL: ${{ secrets.VITE_TURN_URL }}
+          VITE_TURN_USER: ${{ secrets.VITE_TURN_USER }}
+          VITE_TURN_PASS: ${{ secrets.VITE_TURN_PASS }}
+        run: npm run android:sync
+
+      - name: Подготовить Android SDK
+        continue-on-error: true
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Собрать APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=1.7.${{ github.run_number }}
+
+      - name: Переименовать файл
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Findly.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: findly-android-apk
+          path: Findly.apk
+          retention-days: 30
+
+      - name: Выложить в Releases (скачивается с телефона)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Findly Android 1.7.${{ github.run_number }}
+          body: |
+            Установка: скачайте Findly.apk на телефон → откройте → разрешите установку из этого источника.
+            Новая версия ставится поверх старой, данные и вход сохраняются.
+          files: Findly.apk

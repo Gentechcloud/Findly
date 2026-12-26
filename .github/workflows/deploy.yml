@@ -2,7 +2,7 @@ name: Deploy Findly to GitHub Pages
 
 on:
   push:
-    branches: [index]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,10 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VITE_TURN_URL: ${{ secrets.VITE_TURN_URL }}
+          VITE_TURN_USER: ${{ secrets.VITE_TURN_USER }}
+          VITE_TURN_PASS: ${{ secrets.VITE_TURN_PASS }}
         run: npm run build
 
       - uses: actions/upload-pages-artifact@v3

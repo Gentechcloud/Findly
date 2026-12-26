@@ -1,0 +1,41 @@
+name: Deploy push function
+
+# Один раз (и после каждого изменения функции): Actions → "Deploy push function" → Run workflow.
+# Выкладывает функцию send-push в Supabase и записывает секреты — панель Supabase открывать не нужно.
+# Нужные секреты репозитория (Settings → Secrets and variables → Actions): см. PUSH-SETUP.md.
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Записать секреты функции и выложить её
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+        run: |
+          set -e
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Нет секрета SUPABASE_ACCESS_TOKEN (supabase.com → Account → Access Tokens)"; exit 1; fi
+          REF=$(echo "$SUPABASE_URL" | sed -E 's#https://([^.]+)\..*#\1#')
+          : > push.env
+          [ -n "$PUSH_SECRET" ] && echo "PUSH_SECRET='$PUSH_SECRET'" >> push.env
+          [ -n "$FCM_SERVICE_ACCOUNT" ] && echo "FCM_SERVICE_ACCOUNT='$(printf '%s' "$FCM_SERVICE_ACCOUNT" | jq -c .)'" >> push.env
+          [ -n "$VAPID_PUBLIC_KEY" ] && echo "VAPID_PUBLIC_KEY='$VAPID_PUBLIC_KEY'" >> push.env
+          [ -n "$VAPID_PRIVATE_KEY" ] && echo "VAPID_PRIVATE_KEY='$VAPID_PRIVATE_KEY'" >> push.env
+          [ -n "$VAPID_SUBJECT" ] && echo "VAPID_SUBJECT='$VAPID_SUBJECT'" >> push.env
+          if [ -s push.env ]; then supabase secrets set --env-file push.env --project-ref "$REF"; fi
+          rm -f push.env
+          supabase functions deploy send-push --no-verify-jwt --project-ref "$REF"
+          echo "Готово: https://$REF.supabase.co/functions/v1/send-push"
