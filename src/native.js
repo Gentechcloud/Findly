@@ -85,3 +85,14 @@ export async function saveText(filename, text) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// Открытие ссылок на форум внутри приложения (https://…/Findly/forum/… и findly://forum/…)
+export async function registerDeepLinks(handler) {
+  if (!isNative) return;
+  try {
+    const { App } = await import('@capacitor/app');
+    App.addListener('appUrlOpen', (e) => handler(e.url));
+    const launch = await App.getLaunchUrl();
+    if (launch?.url) handler(launch.url);
+  } catch { /* ссылки откроются как обычно */ }
+}

@@ -206,14 +206,19 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     window.addEventListener('findly:open-forum', h);
     return () => window.removeEventListener('findly:open-forum', h);
   }, []);
-  // Пришли по ссылке /forum/thread/17 — после входа открываем нужное место форума
+  // Пришли по ссылке /forum/thread/17 (из браузера или приложения) — после входа открываем нужное место форума
   useEffect(() => {
-    const pending = takePendingForumLink();
-    if (!pending) return;
-    supabase.rpc('forum_resolve', { p_kind: pending.kind, p_num: pending.num }).then(({ data }) => {
-      const r = Array.isArray(data) ? data[0] : data;
-      if (r) window.dispatchEvent(new CustomEvent('findly:open-forum', { detail: { topicId: r.topic_id, threadId: r.thread_id, postId: r.post_id } }));
-    });
+    const consume = () => {
+      const pending = takePendingForumLink();
+      if (!pending) return;
+      supabase.rpc('forum_resolve', { p_kind: pending.kind, p_num: pending.num }).then(({ data }) => {
+        const r = Array.isArray(data) ? data[0] : data;
+        if (r) window.dispatchEvent(new CustomEvent('findly:open-forum', { detail: { topicId: r.topic_id, threadId: r.thread_id, postId: r.post_id } }));
+      });
+    };
+    consume();
+    window.addEventListener('findly:pending-forum', consume);
+    return () => window.removeEventListener('findly:pending-forum', consume);
   }, []);
   const openChat = useCallback((chat) => { setActiveChat(chat); setNav(0); }, []);
 
@@ -232,6 +237,14 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     }
     openChat({ id: chatId, type: 'direct', profile: other });
   }
+  // Нажатие на уведомление (Android) открывает нужный чат
+  const openByIdRef = useRef(null);
+  openByIdRef.current = openChatById;
+  useEffect(() => {
+    const h = (e) => openByIdRef.current?.(e.detail?.chatId);
+    window.addEventListener('findly:open-chat', h);
+    return () => window.removeEventListener('findly:open-chat', h);
+  }, []);
 
   function openChatFromFindline(chatId, otherProfile) {
     if (otherProfile) openChat({ id: chatId, type: 'direct', profile: otherProfile });
