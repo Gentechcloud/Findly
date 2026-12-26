@@ -22,7 +22,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Ссылки на форум открываются прямо в приложении -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="gentechcloud.github.io" android:pathPrefix="/Findly/forum" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="findly" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Уведомления FCM: иконка, цвет и канал по умолчанию -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_findly" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/findly_notification" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -41,6 +60,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Камера и микрофон не обязательны для установки (на планшетах без них приложение тоже поставится) -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
