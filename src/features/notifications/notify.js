@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
+import { isNative } from '../../native';
+import { initNativeNotifications, requestNativeNotifications, showNativeNotification, nativePermission, isAppActive, unregisterNativeToken } from './nativePush';
 
 // Мессенджер приватный: в уведомлении только ник и тип сообщения, без текста.
 const KIND_TEXT = {
@@ -13,8 +15,8 @@ const KIND_TEXT = {
 };
 export const notificationText = (username, type) => `@${username} ${KIND_TEXT[type] || KIND_TEXT.text}`;
 
-export const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
-export const notificationPermission = () => (notificationsSupported() ? Notification.permission : 'unsupported');
+export const notificationsSupported = () => isNative || (typeof window !== 'undefined' && 'Notification' in window);
+export const notificationPermission = () => (isNative ? nativePermission() : notificationsSupported() ? Notification.permission : 'unsupported');
 
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY;
 function urlBase64ToUint8Array(b64) {
@@ -36,6 +38,7 @@ export async function subscribePush(myId) {
 }
 
 export async function unsubscribePush() {
+  if (isNative) { await unregisterNativeToken(); return; }
   try {
     const reg = await navigator.serviceWorker?.ready;
     const sub = await reg?.pushManager.getSubscription();
@@ -47,6 +50,7 @@ export async function unsubscribePush() {
 }
 
 export async function requestNotifications(myId) {
+  if (isNative) return requestNativeNotifications();
   if (!notificationsSupported()) return 'unsupported';
   const result = await Notification.requestPermission();
   if (result === 'granted') await subscribePush(myId);
@@ -54,6 +58,7 @@ export async function requestNotifications(myId) {
 }
 
 async function show(title, body, tag, data) {
+  if (isNative) { await showNativeNotification(title, body, tag, data); return; }
   const opts = { body, tag, icon: 'icon-192.png', badge: 'icon-192.png', data };
   try {
     const reg = await navigator.serviceWorker?.getRegistration?.();
@@ -69,10 +74,12 @@ export function useMessageNotifications(myId, profile) {
 
   useEffect(() => {
     if (!myId || disabled || !notificationsSupported()) return undefined;
+    if (isNative) initNativeNotifications();
     const channel = supabase.channel(`notify-${myId}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload) => {
       const m = payload.new;
       if (!m || m.sender_id === myId || m.deleted_for_everyone) return;
-      if (Notification.permission !== 'granted' || !document.hidden) return;
+      const hidden = isNative ? !isAppActive() : document.hidden;
+      if (notificationPermission() !== 'granted' || !hidden) return;
       if (!names.current[m.sender_id]) {
         const { data } = await supabase.from('profiles').select('username').eq('id', m.sender_id).maybeSingle();
         names.current[m.sender_id] = data?.username || 'пользователь';

@@ -21,6 +21,17 @@ export function captureForumLink() {
   try { window.history.replaceState(null, '', import.meta.env.BASE_URL || '/'); } catch { /* ignore */ }
 }
 
+// Ссылка пришла из Android (appUrlOpen): findly://forum/thread/17 или https://…/Findly/forum/thread/17
+export function handleIncomingUrl(url) {
+  let path = '';
+  try { const u = new URL(url); path = u.protocol === 'findly:' ? `/${u.host}${u.pathname}` : u.pathname; } catch { return false; }
+  const link = parseForumPath(path);
+  if (!link) return false;
+  try { localStorage.setItem(KEY, JSON.stringify({ ...link, at: Date.now() })); } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent('findly:pending-forum'));
+  return true;
+}
+
 export function takePendingForumLink() {
   try {
     const raw = localStorage.getItem(KEY);
