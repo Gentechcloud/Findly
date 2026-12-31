@@ -15,7 +15,6 @@ export default function RatingChip({ rating, customColor, large = false }) {
       <Epaulette rank={rank} width={large ? 78 : 58} customColor={customColor} />
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 700, color: info.color, lineHeight: 1.15 }}>{info.text}</Typography>
-        <Typography sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.15 }}>{rank.title}</Typography>
       </Box>
     </Stack>
   );
