@@ -21,6 +21,7 @@ import { NOSTALGIA_WALLPAPERS, nostalgiaWallpaper } from '../../theme/nostalgiaT
 
 import Stack from '../../components/common/Stack';
 import { NavBarEditor } from './NavBarSettings';
+import CustomThemesSettings from '../themes/CustomThemesSettings';
 function Block({ title, children }) {
   return (
     <Box sx={{ mb: 2.5, minWidth: 0, maxWidth: '100%' }}>
@@ -191,6 +192,10 @@ export default function AppearanceSettings() {
             slotProps={{ htmlInput: { maxLength: 7, 'aria-label': 'HEX-код цвета акцента' } }}
           />
         </Stack>
+      </Block>
+
+      <Block title="Кастомные оформления">
+        <CustomThemesSettings />
       </Block>
 
       <Block title="Панель ввода сообщения">

@@ -48,7 +48,7 @@ import FEdit from '../fedit/FEdit';
 import { ChatAudioCtx, isAudioFile, trackFromMessage } from '../player/PlayerContext';
 import { isMediaFile, isImageFile, isVideoFile, withType } from '../../lib/mediaKind';
 import AttachSheet from './AttachSheet';
-import { FormatBar } from '../../lib/richText';
+import { storagePathOf } from '../../lib/clipboard';
 import Composer, { PlusOrb, usePanelSx } from './Composer';
 import ForwardDialog from './ForwardDialog';
 import { forwardTo, saveToFavorites } from './forwardLib';
@@ -433,11 +433,12 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     const picked = Array.from(e.target.files || []).map(withType);
     e.target.value = '';
     if (!picked.length) return;
-    const tooBig = picked.find((f) => f.size > 50 * 1024 * 1024);
+    // Большие ВИДЕО можно выбрать — их придётся обрезать в fEdit; остальное тяжелее 50 МБ не принимается (лимит бесплатного Supabase)
+    const tooBig = picked.find((f) => f.size > 50 * 1024 * 1024 && !isVideoFile(f));
     if (tooBig) {
-      setError('Пока лимит — 50 МБ на файл (бесплатный тариф Supabase). Файл «' + tooBig.name + '» не отправлен.');
+      setError('Пока лимит — 50 МБ на файл (бесплатный тариф Supabase). Файл «' + tooBig.name + '» не отправлен. Видео больше 50 МБ можно выбрать — оно обрежется в редакторе.');
     }
-    const files = picked.filter((f) => f.size <= 50 * 1024 * 1024);
+    const files = picked.filter((f) => f.size <= 50 * 1024 * 1024 || isVideoFile(f));
     const media = files.filter(isMediaFile);
     const other = files.filter((f) => !media.includes(f));
     if (media.length === 1) setEditingFile(media[0]);
@@ -456,6 +457,12 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
     if (err) setError(err.message);
   }
   async function handleDeleteForEveryone(messageId) {
+    // Сначала стираем файл вложения из хранилища (если он наш), потом сообщение: текст база стирает сама
+    const msg = messages.find((x) => x.id === messageId);
+    for (const u of [msg?.attachment_url, msg?.sticker_sound_url]) {
+      const f = storagePathOf(u);
+      if (f) { try { await supabase.storage.from(f.bucket).remove([f.path]); } catch { /* сервер всё равно скроет файл */ } }
+    }
     const { error: err } = await supabase.from('messages').update({ deleted_for_everyone: true }).eq('id', messageId);
     if (err) setError(err.message);
   }
@@ -699,13 +706,12 @@ export default function ChatWindow({ chat, myId, onBack, isDesktop, onChatsChang
             />
             <StickersManager open={stickersOpen} onClose={() => { setStickersOpen(false); stickerData.reload(); }} myId={myId} />
             <FEdit
-              open={!!editingFile} file={editingFile} doneLabel="Отправить"
+              open={!!editingFile} file={editingFile} doneLabel="Отправить" maxVideoSeconds={90}
               onCancel={() => setEditingFile(null)}
               onDone={(r) => { setEditingFile(null); sendFile(r.file); }}
             />
             <Composer
               toolsTop={theme.appearance.toolsPosition === 'top'} recording={recording}
-              hintAbove={!recording && (draftFocus || draft.length > 0) ? <FormatBar getInput={() => draftRef.current} value={draft} onChange={setDraft} /> : null}
               field={(
                 <>
                   <InputBase

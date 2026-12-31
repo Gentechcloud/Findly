@@ -67,6 +67,8 @@ import VerifiedBadge from '../../components/common/VerifiedBadge';
 import useBubbleSx from '../../theme/useBubble';
 import { colorFromString } from '../../theme/tokens';
 import { RichText } from '../../lib/richText';
+import { copyText } from '../../lib/clipboard';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { downloadUrl } from '../../native';
 
 import Stack from '../../components/common/Stack';
@@ -184,6 +186,7 @@ export default function MessageBubble({
     <Box id={`msg-${message.id}`} sx={wrapSx}>
       <SwipeToReply disabled={!canReply || editing} onReply={() => onReply?.(message)}>
       <Box
+        className={mine ? 'findly-bubble findly-mine' : 'findly-bubble findly-theirs'}
         onContextMenu={(e) => { e.preventDefault(); openMenuAt(e.clientX, e.clientY); }}
         onTouchStart={(e) => {
           const t = e.touches[0];
@@ -257,6 +260,12 @@ export default function MessageBubble({
           <MenuItem onClick={() => { onReply?.(message); closeMenu(); }}>
             <ListItemIcon><ReplyRoundedIcon fontSize="small" /></ListItemIcon>
             <ListItemText>Ответить</ListItemText>
+          </MenuItem>
+        )}
+        {!message.deleted_for_everyone && message.content && (
+          <MenuItem onClick={() => { copyText(message.content); closeMenu(); }} data-testid="msg-copy">
+            <ListItemIcon><ContentCopyRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>Копировать</ListItemText>
           </MenuItem>
         )}
         <MenuItem onClick={() => { onForward?.(message); closeMenu(); }}>

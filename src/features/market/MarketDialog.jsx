@@ -12,6 +12,7 @@ import { ThemeProvider, createTheme, useTheme } from '@mui/material/styles';
 import { RARITIES, RarityChip, rarityOf } from './marketLib';
 import { formatSault, useWallet } from '../wallet/walletLib';
 import ItemTiles from './ItemTiles';
+import TryTheme from '../themes/TryTheme';
 
 // Карточка предмета: картинка, редкость, серийный номер и тираж
 export function ItemCard({ it, footer, onClick }) {
@@ -82,6 +83,7 @@ function ItemMarket({ group, wallet, onBack, onChanged, onMsg }) {
           <Typography sx={{ fontSize: 20, fontWeight: 700, color: r.color }}>{group.name}</Typography>
           <Box sx={{ mt: 0.5, display: 'flex', gap: 1, alignItems: 'center' }}><RarityChip rarity={group.rarity} /><Typography sx={{ fontSize: 12.5, color: EX.dim }}>Тираж {group.edition_size}</Typography></Box>
         </Box>
+        <TryTheme itemId={group.item_id} />
         <Stat label="Лучшая цена" value={best ? `${formatSault(best.price)} Sault` : '—'} color={EX.up} />
         <Stat label="Средняя" value={avg ? `${formatSault(avg)}` : '—'} />
         <Stat label="Лотов" value={lots?.length ?? '…'} />
@@ -232,6 +234,7 @@ function Shop({ wallet, onChanged, onMsg }) {
               footer={(
                 <Stack spacing={0.5}>
                   <Typography variant="bodySmall" color="text.secondary">Осталось {left} из {it.edition_size}</Typography>
+                  <TryTheme itemId={it.id} compact />
                   <Button size="small" variant="contained" disabled={left <= 0 || !wallet || wallet.balance < it.official_price} onClick={() => buy(it)}>
                     {left <= 0 ? 'Распродано' : `${formatSault(it.official_price)} Sault`}
                   </Button>

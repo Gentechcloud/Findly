@@ -97,6 +97,7 @@ const FONT = '700 {S}px "Inter", -apple-system, system-ui, sans-serif';
 const fontOf = (px) => FONT.replace('{S}', String(Math.max(6, Math.round(px))));
 
 export function textBox(o, srcW, srcH, ctx) {
+  if (o.type === 'emoji') { const e = o.size * srcH; return { cx: o.nx * srcW, cy: o.ny * srcH, w: e * 1.15, h: e * 1.15, px: e, lines: [] }; }
   const px = o.size * srcH;
   const lines = String(o.text || '').split('\n');
   ctx.save();
@@ -129,11 +130,25 @@ function drawText(ctx, o, srcW, srcH) {
   ctx.restore();
 }
 
+const EMOJI_FONT = '"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif';
+function drawEmoji(ctx, o, srcW, srcH) {
+  const px = o.size * srcH;
+  ctx.save();
+  ctx.font = `${px}px ${EMOJI_FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(o.char || '🙂', o.nx * srcW, o.ny * srcH + px * 0.05);
+  ctx.restore();
+}
+
+// Виден ли элемент в момент time (для фото time = null — виден всегда)
+export const visibleAt = (o, time) => time == null || o.t0 == null || (time >= o.t0 && time <= o.t1);
+
 // ---------- отрисовка ----------
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-// Готовит всё, что не меняется от кадра к кадру (маска мозаики и т.п.), и возвращает draw(ctx, источник).
-export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280 }) {
+// Готовит всё, что не меняется от кадра к кадру, и возвращает draw(ctx, источник, время).
+// filter — CSS-фильтр на весь кадр; у элементов может быть отрезок времени t0..t1 (для видео).
+export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280, filter = '' }) {
   const c = { x: crop.x * srcW, y: crop.y * srcH, w: crop.w * srcW, h: crop.h * srcH };
   const k = Math.min(1, maxSide / Math.max(c.w, c.h));
   const W = even(c.w * k);
@@ -141,10 +156,8 @@ export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280 }) {
   const sx = W / c.w;
   const sy = H / c.h;
   const minSide = Math.min(srcW, srcH);
-  const hides = ops.filter((o) => o.type === 'hide' && o.pts.length);
-  const mosaic = hides.filter((o) => o.mode === 'mosaic');
-  const fills = hides.filter((o) => o.mode === 'fill');
-  const texts = ops.filter((o) => o.type === 'text');
+  const hidesAll = ops.filter((o) => o.type === 'hide' && o.pts.length);
+  const texts = ops.filter((o) => o.type === 'text' || o.type === 'emoji');
 
   const strokePath = (ctx, o) => {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -155,29 +168,40 @@ export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280 }) {
     ctx.stroke();
   };
 
-  let mask = null; let small = null; let tmp = null;
-  if (mosaic.length) {
+  // Маска мозаики пересобирается только когда меняется набор активных отрезков
+  let mask = null; let small = null; let tmp = null; let maskKey = null;
+  if (hidesAll.some((o) => o.mode === 'mosaic')) {
     mask = mk(W, H);
-    const m = mask.getContext('2d');
-    m.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
-    m.strokeStyle = '#000';
-    mosaic.forEach((o) => strokePath(m, o));
     const block = Math.max(8, Math.round(Math.max(W, H) / 34));
     small = mk(Math.max(1, Math.ceil(W / block)), Math.max(1, Math.ceil(H / block)));
     tmp = mk(W, H);
   }
+  const rebuildMask = (active) => {
+    const key = active.map((o) => o.id).join(',');
+    if (key === maskKey) return;
+    maskKey = key;
+    const m = mask.getContext('2d');
+    m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, W, H);
+    m.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
+    m.strokeStyle = '#000';
+    active.forEach((o) => strokePath(m, o));
+  };
 
   return {
     W, H, crop: c,
-    // точка на холсте (px) → доли исходного кадра
     toSource(px, py) { return [(c.x + px / sx) / srcW, (c.y + py / sy) / srcH]; },
     fromSource(nx, ny) { return [(nx * srcW - c.x) * sx, (ny * srcH - c.y) * sy]; },
     pxPerSourcePx: sx,
-    draw(ctx, src) {
+    draw(ctx, src, time = null) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      if (filter) ctx.filter = filter;
       try { ctx.drawImage(src, c.x, c.y, c.w, c.h, 0, 0, W, H); } catch { /* кадр ещё не готов */ }
-      if (mask) {
+      ctx.filter = 'none';
+      const hides = hidesAll.filter((o) => visibleAt(o, time));
+      const mosaicNow = hides.filter((o) => o.mode === 'mosaic');
+      if (mask && mosaicNow.length) {
+        rebuildMask(mosaicNow);
         const s = small.getContext('2d');
         s.imageSmoothingEnabled = true;
         s.drawImage(ctx.canvas, 0, 0, small.width, small.height);
@@ -192,8 +216,8 @@ export function makeRenderer({ srcW, srcH, crop, ops, maxSide = 1280 }) {
         ctx.drawImage(tmp, 0, 0);
       }
       ctx.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
-      fills.forEach((o) => { ctx.strokeStyle = '#000'; strokePath(ctx, o); });
-      texts.forEach((o) => drawText(ctx, o, srcW, srcH));
+      hides.filter((o) => o.mode === 'fill').forEach((o) => { ctx.strokeStyle = '#000'; strokePath(ctx, o); });
+      texts.filter((o) => visibleAt(o, time)).forEach((o) => (o.type === 'emoji' ? drawEmoji(ctx, o, srcW, srcH) : drawText(ctx, o, srcW, srcH)));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     },
   };
@@ -299,8 +323,8 @@ export async function loadMedia(file) {
 const baseName = (name) => (name || 'media').replace(/\.[^.]+$/, '');
 
 // ---------- экспорт фото ----------
-export function exportPhoto({ media, crop, ops, name }) {
-  const r = makeRenderer({ srcW: media.w, srcH: media.h, crop, ops, maxSide: 2560 });
+export function exportPhoto({ media, crop, ops, name, filter = '' }) {
+  const r = makeRenderer({ srcW: media.w, srcH: media.h, crop, ops, maxSide: 2560, filter });
   const canvas = mk(r.W, r.H);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.W, r.H);
@@ -325,8 +349,8 @@ function pickMime() {
 
 // Видео пересобирается в реальном времени: кадры рисуются на canvas (с кадрированием и наложениями)
 // и записываются MediaRecorder вместе со звуком. Длительность обработки = длительность готового ролика.
-export async function exportVideo({ media, crop, ops, start, end, name, onProgress, shouldCancel }) {
-  const r = makeRenderer({ srcW: media.w, srcH: media.h, crop, ops, maxSide: 1280 });
+export async function exportVideo({ media, crop, ops, start, end, name, onProgress, shouldCancel, filter = '', music = null, muteOriginal = false }) {
+  const r = makeRenderer({ srcW: media.w, srcH: media.h, crop, ops, maxSide: 1280, filter });
   const canvas = mk(r.W, r.H);
   const ctx = canvas.getContext('2d');
 
@@ -343,7 +367,17 @@ export async function exportVideo({ media, crop, ops, start, end, name, onProgre
     ac = new AC();
     await ac.resume();
     const dest = ac.createMediaStreamDestination();
-    ac.createMediaElementSource(v).connect(dest);
+    const orig = ac.createGain(); orig.gain.value = muteOriginal ? 0 : 1;
+    ac.createMediaElementSource(v).connect(orig); orig.connect(dest);
+    // Музыкальная дорожка: стартует в секунду music.at (по времени исходного видео), громкость music.volume
+    if (music?.file) {
+      const buf = await ac.decodeAudioData(await music.file.arrayBuffer());
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const g = ac.createGain(); g.gain.value = music.volume ?? 0.8;
+      src.connect(g); g.connect(dest);
+      const delay = Math.max(0, music.at - start); const offset = Math.max(0, start - music.at);
+      if (offset < buf.duration) { src.start(ac.currentTime + delay, offset); src.stop(ac.currentTime + delay + (end - start)); }
+    }
     tracks.push(...dest.stream.getAudioTracks());
   } catch { /* без звука */ }
 
@@ -360,7 +394,7 @@ export async function exportVideo({ media, crop, ops, start, end, name, onProgre
   const total = Math.max(0.1, end - start);
   await new Promise((resolve) => {
     const tick = () => {
-      r.draw(ctx, v);
+      r.draw(ctx, v, v.currentTime);
       onProgress?.(Math.min(1, (v.currentTime - start) / total));
       if (shouldCancel?.() || v.currentTime >= end - 0.04 || v.ended) { resolve(); return; }
       requestAnimationFrame(tick);

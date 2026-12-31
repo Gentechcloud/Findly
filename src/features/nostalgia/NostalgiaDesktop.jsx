@@ -24,6 +24,7 @@ import { MailInbox } from '../friends/MailCenter';
 import WalletDialog from '../wallet/WalletDialog';
 import WalletCard from '../wallet/WalletCard';
 import ForumView from '../forum/ForumView';
+import FeedPage from '../feed/FeedPage';
 import { useWallet, formatSault } from '../wallet/walletLib';
 import MyMusicDialog from '../music/MyMusicDialog';
 import MarketDialog from '../market/MarketDialog';
@@ -83,6 +84,7 @@ const VIEWS = [
   { id: 'mail', title: 'Mail', icon: <MailRoundedIcon fontSize="small" /> },
   { id: 'friends', title: 'Друзья', icon: <PeopleAltRoundedIcon fontSize="small" /> },
   { id: 'services', title: 'Сервисы', icon: <AppsRoundedIcon fontSize="small" /> },
+  { id: 'feed', title: 'Лента', icon: <ForumRoundedIcon fontSize="small" /> },
   { id: 'forum', title: 'Форум', icon: <ForumRoundedIcon fontSize="small" /> },
   { id: 'market', title: 'Торговая площадка', icon: <StorefrontRoundedIcon fontSize="small" /> },
 ];
@@ -152,6 +154,7 @@ export default function NostalgiaDesktop({
       case 'mail': return <Embed><MailInbox open onClose={() => setView('home')} myId={myId} profile={profile} onVerify={onVerify} /></Embed>;
       case 'friends': return <Box sx={{ overflowY: 'auto', flex: 1 }}>{friendsEl}</Box>;
       case 'services': return <Box sx={{ overflowY: 'auto', p: 1.5 }}><ServicesTab compact userId={userId} onOpen={openView} /></Box>;
+      case 'feed': return <FeedPage myId={myId} />;
       case 'forum': return <ForumView myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />;
       case 'market': return <Embed><MarketDialog open onClose={() => setView('home')} /></Embed>;
       default: return <Home userId={userId} walletName={walletName} onOpen={openView} />;

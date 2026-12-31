@@ -29,6 +29,7 @@ const SECTIONS = [
   { nav: 3, label: 'Настройки', icon: <SettingsRoundedIcon /> },
   { nav: 4, label: 'Профиль', icon: <PersonRoundedIcon /> },
   { nav: 5, label: 'Звонки', icon: <PeopleAltRoundedIcon /> },
+  { nav: 6, label: 'Лента', icon: <ForumRoundedIcon /> },
 ];
 
 const barBg = 'linear-gradient(180deg, #4a4a4a 0%, #1a1a1a 48%, #000 52%, #1c1c1c 100%)';

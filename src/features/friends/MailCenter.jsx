@@ -17,6 +17,7 @@ import { supabase } from '../../lib/supabaseClient';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import { useBackHandler } from '../../native';
 import { VerifyLetter } from '../auth/VerifyEmail';
+import TasksCard from './TasksCard';
 
 import Stack from '../../components/common/Stack';
 export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged, profile, onVerify, fullOpen: fullOpenProp, onFullClose }) {
@@ -127,6 +128,7 @@ export default function MailCenter({ myId, anchorEl, onClose, onFriendsChanged, 
       <Box sx={{ p: 2 }}>
         <Typography variant="titleMedium" gutterBottom>Mail</Typography>
         <VerifyLetter profile={profile} onVerify={() => { onClose(); onVerify?.(); }} />
+        <TasksCard />
 
         {loading ? (
           <Box sx={{ py: 3, display: 'flex', justifyContent: 'center' }}><CircularProgress size={22} /></Box>
@@ -222,6 +224,7 @@ export function MailInbox({ open, onClose, myId, profile, onVerify }) {
       <Box sx={{ px: 2, pb: 3, overflowY: 'auto', flex: 1 }}>
         {items === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
         <VerifyLetter profile={profile} onVerify={onVerify} />
+        <TasksCard />
         {invoices.length > 0 && <Box sx={{ mb: 2 }}><RequestsList items={invoices} onChanged={load} /></Box>}
         {items && items.length === 0 && invoices.length === 0 && profile?.email_verified !== false && <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>Писем нет.</Typography>}
         <Stack spacing={0.5}>

@@ -174,6 +174,7 @@ export default function WalletDialog({ open, onClose, name, onChanged }) {
         {wallet && (
           <>
             <WalletCard color={wallet.color} number={wallet.card_number} balance={wallet.balance} name={wallet.card_name || name} holder={name} />
+            {Number(wallet.frac) > 0 && <Typography data-testid="wallet-frac" sx={{ textAlign: 'center', fontSize: 13, color: 'text.secondary', mt: -0.5 }}>Копится: +{formatSault(wallet.frac)} Soult — при накоплении 1 зачислится на карту</Typography>}
             <Stack direction="row" spacing={1} justifyContent="center" sx={{ my: 2, flexWrap: 'wrap', rowGap: 1 }}>
               <Button variant="contained" startIcon={<SendRoundedIcon />} onClick={() => setForm('send')}>Перевести</Button>
               <Button variant="outlined" startIcon={<RequestQuoteRoundedIcon />} onClick={() => setForm('request')}>Запросить</Button>

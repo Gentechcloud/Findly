@@ -19,6 +19,7 @@ import VerifiedBadge from '../../components/common/VerifiedBadge';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import { stripRich } from '../../lib/richText';
 import { openForum } from '../../lib/links';
+import ServicesTab from '../services/ServicesTab';
 
 import Stack from '../../components/common/Stack';
 export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, autoFocus, fullArea = false }) {
@@ -157,6 +158,17 @@ export default function Findline({ myId, onOpenChat, onFriendsChanged, onError, 
           {query && <IconButton size="small" onClick={close}><CloseRoundedIcon fontSize="small" /></IconButton>}
         </Paper>
 
+        {open && !query.trim() && (
+          <Paper
+            elevation={fullArea ? 0 : 4} data-testid="findline-services"
+            sx={fullArea
+              ? { position: 'fixed', left: 0, right: 0, bottom: 0, top: `${topPx}px`, borderRadius: 0, overflowY: 'auto', zIndex: 1300, bgcolor: 'background.default', borderTop: '0.5px solid', borderColor: 'divider', pb: 'env(safe-area-inset-bottom, 0px)' }
+              : { position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, borderRadius: 4, maxHeight: '70vh', overflowY: 'auto', zIndex: 20 }}
+          >
+            <Typography variant="labelSmall" color="text.secondary" sx={{ px: 2, pt: 1.5, display: 'block' }}>Сервисы</Typography>
+            <ServicesTab compact userId={myId} />
+          </Paper>
+        )}
         {open && query.trim() && (
           <Paper
             elevation={fullArea ? 0 : 4} data-testid={fullArea ? 'findline-fullarea' : 'findline-dropdown'}

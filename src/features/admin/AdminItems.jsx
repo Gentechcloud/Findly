@@ -18,10 +18,17 @@ export default function AdminItems() {
   const [info, setInfo] = useState('');
 
   const load = async () => {
-    const { data } = await supabase.from('items').select('id, name, image_url, rarity, edition_size, minted, official_price').order('created_at', { ascending: false });
+    const { data } = await supabase.from('items').select('id, name, image_url, rarity, edition_size, minted, official_price, theme_key, theme_spec').order('created_at', { ascending: false });
     setItems(data || []);
   };
   useEffect(() => { load(); }, []);
+
+  // Привязать к предмету тему оформления: купившие (и не продавшие) смогут включить её в настройках
+  async function setTheme(it, key) {
+    const { error: e } = await supabase.rpc('admin_set_item_theme', { p_item: it.id, p_key: key, p_spec: null });
+    if (e) { setError(e.message); return; }
+    setItems((list) => list.map((x) => (x.id === it.id ? { ...x, theme_key: key || null } : x)));
+  }
 
   async function create() {
     setBusy(true); setError(''); setInfo('');
@@ -69,6 +76,11 @@ export default function AdminItems() {
               <Typography noWrap sx={{ fontWeight: 600 }}>{it.name}</Typography>
               <Typography variant="bodySmall" color="text.secondary">{it.minted}/{it.edition_size}{it.official_price != null ? ` · ${formatSault(it.official_price)} Sault` : ' · не в магазине'}</Typography>
             </Box>
+            <TextField select size="small" value={it.theme_key || ''} onChange={(e) => setTheme(it, e.target.value)} sx={{ minWidth: 118 }} disabled={!!it.theme_spec} data-testid="item-theme"
+              slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Тема оформления' } }}>
+              <MenuItem value="">Без темы</MenuItem><MenuItem value="coder">Coder</MenuItem><MenuItem value="kawaii">Kawaii</MenuItem>
+              <MenuItem value="military">Military</MenuItem><MenuItem value="pda">PDA</MenuItem><MenuItem value="pro">Pro Thema (конструктор)</MenuItem>
+            </TextField>
             <RarityChip rarity={it.rarity} />
           </Box>
         ))}

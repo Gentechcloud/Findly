@@ -1,3 +1,4 @@
+import { isVideoFile } from '../../lib/mediaKind';
 import { useEffect, useRef, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, TextField, Typography, Alert, useMediaQuery,
@@ -42,7 +43,7 @@ export default function PublishPostDialog({ open, onClose, myId, onPublished }) 
     if (!f) return;
     setError('');
     if (!isMediaFile(f)) { setError('Можно публиковать только фото или видео.'); return; }
-    if (f.size > MAX_BYTES) { setError('Файл больше 50 МБ — на бесплатном тарифе Supabase это максимум.'); return; }
+    if (f.size > MAX_BYTES && !isVideoFile(f)) { setError('Файл больше 50 МБ — на бесплатном тарифе Supabase это максимум.'); return; }
     setSource(f);
     setEditing(f);
   }

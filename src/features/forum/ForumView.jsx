@@ -15,6 +15,7 @@ import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 import { supabase } from '../../lib/supabaseClient';
 import { forumLink, shareLink, setForumAddress } from '../../lib/appLinks';
 import { FormatBar } from '../../lib/richText';
+import { countReadThread } from '../feed/feedLib';
 import FindlyAvatar from '../../components/common/FindlyAvatar';
 import VerifiedBadge from '../../components/common/VerifiedBadge';
 import { Attachments, AttachPicker, Linkified, ActionMenu, timeText } from './forumLib';
@@ -111,7 +112,7 @@ export default function ForumView({ myId, openTarget, onTargetHandled, syncAddre
   }, [route, loadPosts]);
 
   const openTopic = (topic) => { setRoute({ level: 'threads', topic }); setThreads(null); loadThreads(topic.id); };
-  const openThread = (thread) => { setRoute({ level: 'thread', topic: route.topic, thread }); setPosts(null); setDraft({ text: '', att: [], reply: null }); loadPosts(thread.id); };
+  const openThread = (thread) => { countReadThread(thread.id); setRoute({ level: 'thread', topic: route.topic, thread }); setPosts(null); setDraft({ text: '', att: [], reply: null }); loadPosts(thread.id); };
   const back = () => {
     if (route.level === 'thread') { setRoute({ level: 'threads', topic: route.topic }); loadThreads(route.topic.id); loadTopics(); }
     else if (route.level === 'threads') { setRoute({ level: 'topics' }); loadTopics(); }

@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient';
 export const SAULT = 'Sault';
 export const CARD_COLORS = ['#4355B9', '#7C3AED', '#0EA5A4', '#16A34A', '#F59E0B', '#EF4444', '#EC4899', '#111827'];
 
-export const formatSault = (n) => new Intl.NumberFormat('ru-RU').format(Number(n) || 0);
+export const formatSault = (n) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(n) || 0);
 
 // Ввод номера карты: только цифры, формат xxxx-xxxx
 export function maskCard(v) {
@@ -29,7 +29,7 @@ export function shade(hex, amt) {
 export function useWallet(enabled = true) {
   const [wallet, setWallet] = useState(undefined); // undefined — грузим, null — кошелька нет
   const reload = useCallback(async () => {
-    const { data } = await supabase.from('wallets').select('card_number, color, balance, card_name').maybeSingle();
+    const { data } = await supabase.from('wallets').select('card_number, color, balance, card_name, frac').maybeSingle();
     setWallet(data || null);
   }, []);
   useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
