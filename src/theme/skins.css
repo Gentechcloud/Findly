@@ -1,0 +1,103 @@
+/* ============================================================
+   Кастомные оформления (темы-предметы). Включаются атрибутом data-skin на <html>.
+   Цвета приходят из палитры MUI, здесь — форма, рамки, шрифты, пузырьки, панель и эффекты.
+   ============================================================ */
+
+/* ---------- общее: узор фона ---------- */
+[data-skin] body { background-image: var(--sk-pattern, none); }
+
+/* ====================== CODER — чёрный терминал ====================== */
+[data-skin="coder"] body { background: #000; font-size: 11px; letter-spacing: .02em; }
+[data-skin="coder"] body::after { /* строки электронно-лучевой трубки */
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0, rgba(0,0,0,.28) 1px, transparent 1px, transparent 3px);
+  mix-blend-mode: multiply;
+}
+[data-skin="coder"] * { border-radius: 0 !important; text-shadow: 0 0 6px color-mix(in srgb, var(--c-text, #33ff66) 55%, transparent); }
+[data-skin="coder"] .MuiPaper-root, [data-skin="coder"] .MuiDialog-paper, [data-skin="coder"] .MuiCard-root { background-image: none !important; border: 1px solid color-mix(in srgb, var(--c-text, #33ff66) 55%, #000) !important; box-shadow: none !important; }
+[data-skin="coder"] .MuiButton-root { text-transform: lowercase; border: 1px solid currentColor; box-shadow: none !important; }
+[data-skin="coder"] .MuiButton-root::before { content: '> '; }
+[data-skin="coder"] .MuiAppBar-root { background: #000 !important; border-bottom: 1px solid var(--c-text, #33ff66); box-shadow: none !important; }
+[data-skin="coder"] .MuiBottomNavigation-root { background: #000 !important; border-top: 1px solid var(--c-text, #33ff66); }
+[data-skin="coder"] .MuiBottomNavigationAction-root.Mui-selected { background: color-mix(in srgb, var(--c-text, #33ff66) 18%, #000); }
+[data-skin="coder"] .MuiBottomNavigationAction-label { font-size: 8px !important; text-transform: lowercase; }
+[data-skin="coder"] .findly-bubble { font-size: 10px !important; line-height: 1.7 !important; background: #000 !important; background-image: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+[data-skin="coder"] .findly-mine { color: var(--c-mine, #33ff66) !important; border: 1px solid var(--c-mine, #33ff66) !important; }
+[data-skin="coder"] .findly-mine::before { content: 'я> '; opacity: .8; }
+[data-skin="coder"] .findly-theirs { color: var(--c-theirs, #ffb000) !important; border: 1px solid var(--c-theirs, #ffb000) !important; }
+[data-skin="coder"] .findly-theirs::before { content: '< '; opacity: .8; }
+[data-skin="coder"] input, [data-skin="coder"] textarea { caret-color: var(--c-text, #33ff66); }
+@keyframes sk-blink { 50% { opacity: 0; } }
+[data-skin="coder"] .MuiInputBase-root::after { content: none; }
+
+/* ====================== KAWAII — розовые 00-е ====================== */
+[data-skin="kawaii"] body { background-color: #ffe3f1; }
+[data-skin="kawaii"] .MuiPaper-root:not(.MuiMenu-paper) { border: 3px solid #ffb3d9; box-shadow: 4px 4px 0 #ffc9e5 !important; }
+[data-skin="kawaii"] .MuiAppBar-root { background: linear-gradient(90deg, #ff9acd, #ff4fa3) !important; color: #fff !important; border-bottom: 4px dotted #fff; }
+[data-skin="kawaii"] .MuiAppBar-root .MuiTypography-root { text-shadow: 1px 1px 0 rgba(180,40,110,.45); }
+[data-skin="kawaii"] .MuiButton-root { border-radius: 999px !important; border: 2px solid #fff; box-shadow: 0 3px 0 #d63a8b !important; text-transform: none; font-weight: 700; }
+[data-skin="kawaii"] .MuiBottomNavigation-root { background: #fff0f8 !important; border-top: 3px dotted #ff8cc6; }
+[data-skin="kawaii"] .MuiBottomNavigationAction-root.Mui-selected::after { content: '♥'; position: absolute; top: 2px; right: 24%; font-size: 12px; color: #ff4fa3; }
+[data-skin="kawaii"] .findly-bubble { border: 3px solid #ffb3d9 !important; box-shadow: 3px 3px 0 #ffd3ea !important; backdrop-filter: none !important; background-image: none !important; position: relative; }
+[data-skin="kawaii"] .findly-mine { background: linear-gradient(135deg, #ff7ab8, #ff4fa3) !important; color: #fff !important; border-color: #ff9acd !important; }
+[data-skin="kawaii"] .findly-mine::after { content: '♥'; position: absolute; right: -6px; bottom: -10px; color: #ff4fa3; font-size: 16px; text-shadow: none; }
+[data-skin="kawaii"] .findly-theirs { background: #fff !important; color: #5b1d3e !important; }
+[data-skin="kawaii"] .findly-theirs::after { content: '✿'; position: absolute; left: -6px; bottom: -10px; color: #ff9acd; font-size: 15px; }
+[data-skin="kawaii"] h1, [data-skin="kawaii"] .ant-serif { color: #d6246f; }
+
+/* ====================== MILITARY — хаки ====================== */
+[data-skin="military"] body { background-color: #cbbf98; text-transform: none; }
+[data-skin="military"] * { border-radius: 2px !important; }
+[data-skin="military"] .MuiPaper-root, [data-skin="military"] .MuiDialog-paper { border: 2px solid #3f4420; box-shadow: none !important; background-image: none !important; }
+[data-skin="military"] .MuiAppBar-root { background: #4b5320 !important; color: #efe7c4 !important; border-bottom: 6px solid; border-image: repeating-linear-gradient(135deg, #cbbf98 0 8px, #4b5320 8px 16px) 6; }
+[data-skin="military"] .MuiButton-root { text-transform: uppercase; letter-spacing: .08em; font-family: "Russo One", sans-serif; border: 2px solid #23261a; box-shadow: none !important; }
+[data-skin="military"] .MuiBottomNavigation-root { background: #4b5320 !important; border-top: 4px solid #23261a; }
+[data-skin="military"] .MuiBottomNavigationAction-root { color: #cbbf98 !important; }
+[data-skin="military"] .MuiBottomNavigationAction-root.Mui-selected { color: #fff !important; background: #6b7a2c; }
+[data-skin="military"] .MuiBottomNavigationAction-label { text-transform: uppercase; font-size: 10px !important; letter-spacing: .08em; }
+[data-skin="military"] .findly-bubble { border: 2px solid #23261a !important; backdrop-filter: none !important; background-image: none !important; box-shadow: none !important; }
+[data-skin="military"] .findly-mine { background: #4b5320 !important; color: #efe7c4 !important; }
+[data-skin="military"] .findly-theirs { background: #e1d8b7 !important; color: #23261a !important; }
+[data-skin="military"] h1, [data-skin="military"] .ant-serif { font-family: "Russo One", sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+
+/* ====================== PDA S.T.A.L.K.E.R. ====================== */
+[data-skin="pda"] body { background: radial-gradient(ellipse at center, #1d1709 0%, #0b0905 100%); }
+[data-skin="pda"] body::after { /* ЭЛТ: строки и виньетка, лёгкое мерцание */
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0, rgba(0,0,0,.22) 1px, transparent 1px, transparent 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%);
+  animation: sk-flicker 5s infinite;
+}
+@keyframes sk-flicker { 0%, 100% { opacity: .95; } 47% { opacity: .85; } 50% { opacity: 1; } 53% { opacity: .88; } }
+[data-skin="pda"] * { border-radius: 0 !important; }
+[data-skin="pda"] .MuiPaper-root:not(.MuiMenu-paper), [data-skin="pda"] .MuiDialog-paper { border: 1px solid #6b5a2e !important; background-image: none !important; box-shadow: inset 0 0 0 3px #120f08, inset 0 0 0 4px #3d3319 !important;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+[data-skin="pda"] .MuiAppBar-root { background: #1b160b !important; color: #e08a1e !important; border-bottom: 2px solid #e08a1e; box-shadow: none !important; }
+[data-skin="pda"] .MuiButton-root { border: 1px solid #e08a1e; text-transform: uppercase; letter-spacing: .06em; box-shadow: none !important; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+[data-skin="pda"] .MuiBottomNavigation-root { background: #120f08 !important; border-top: 2px solid #6b5a2e; }
+[data-skin="pda"] .MuiBottomNavigationAction-root.Mui-selected { color: #e08a1e !important; background: rgba(224,138,30,.12); box-shadow: inset 0 -2px 0 #e08a1e; }
+[data-skin="pda"] .MuiBottomNavigationAction-label { text-transform: uppercase; font-size: 9px !important; letter-spacing: .08em; }
+[data-skin="pda"] .findly-bubble { border: 1px solid #6b5a2e !important; background-image: none !important; backdrop-filter: none !important; box-shadow: none !important; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+[data-skin="pda"] .findly-mine { background: #3a2a0c !important; color: #f0c77a !important; border-color: #e08a1e !important; }
+[data-skin="pda"] .findly-theirs { background: #1b160b !important; color: #d9b46a !important; }
+
+/* ====================== PRO — тема из конструктора ====================== */
+[data-skin="pro"] { --sk-shadow: none; }
+[data-skin="pro"][data-skin-shadow="soft"] { --sk-shadow: 0 6px 20px rgba(0,0,0,.18); }
+[data-skin="pro"][data-skin-shadow="hard"] { --sk-shadow: 4px 4px 0 rgba(0,0,0,.55); }
+[data-skin="pro"] .MuiPaper-root:not(.MuiMenu-paper), [data-skin="pro"] .MuiDialog-paper { border: var(--sk-border, 0px) solid var(--sk-primary); box-shadow: var(--sk-shadow) !important; border-radius: var(--sk-radius, 16px) !important; }
+[data-skin="pro"] .MuiButton-root { border-radius: var(--sk-radius, 16px) !important; box-shadow: none !important; }
+[data-skin="pro"][data-skin-header="gradient"] .MuiAppBar-root { background: linear-gradient(90deg, var(--sk-primary), var(--sk-secondary)) !important; color: #fff !important; }
+[data-skin="pro"][data-skin-header="stripe"] .MuiAppBar-root { border-bottom: 6px solid var(--sk-primary) !important; border-image: repeating-linear-gradient(135deg, var(--sk-primary) 0 10px, var(--sk-secondary) 10px 20px) 6; }
+[data-skin="pro"] .findly-bubble { backdrop-filter: none !important; background-image: none !important; border-radius: var(--sk-radius, 16px) !important; box-shadow: none !important; }
+[data-skin="pro"] .findly-mine { background: var(--sk-mine) !important; color: var(--sk-mine-text) !important; }
+[data-skin="pro"] .findly-theirs { background: var(--sk-theirs) !important; color: var(--sk-theirs-text) !important; }
+[data-skin="pro"][data-skin-bubble="square"] .findly-bubble { border-radius: 2px !important; }
+[data-skin="pro"][data-skin-bubble="outline"] .findly-bubble { background: transparent !important; border: 2px solid currentColor !important; }
+[data-skin="pro"][data-skin-bubble="outline"] .findly-mine { color: var(--sk-mine) !important; }
+[data-skin="pro"][data-skin-bubble="outline"] .findly-theirs { color: var(--sk-theirs-text) !important; }
+[data-skin="pro"][data-skin-bubble="tail"] .findly-mine { border-bottom-right-radius: 2px !important; }
+[data-skin="pro"][data-skin-bubble="tail"] .findly-theirs { border-bottom-left-radius: 2px !important; }
+[data-skin="pro"][data-skin-nav="pill"] .MuiBottomNavigationAction-root.Mui-selected { background: color-mix(in srgb, var(--sk-primary) 22%, transparent); border-radius: 999px; margin: 4px; }
+[data-skin="pro"][data-skin-nav="square"] .MuiBottomNavigationAction-root.Mui-selected { background: color-mix(in srgb, var(--sk-primary) 22%, transparent); border-radius: 0; }
+[data-skin="pro"][data-skin-nav="underline"] .MuiBottomNavigationAction-root.Mui-selected { box-shadow: inset 0 -3px 0 var(--sk-primary); }
+[data-skin="pro"][data-skin-labels="off"] .MuiBottomNavigationAction-label { display: none; }

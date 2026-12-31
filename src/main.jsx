@@ -5,6 +5,7 @@ import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/700.css';
 import '@fontsource/inter/400.css';
 import './index.css';
+import './theme/skins.css';
 import { AppThemeProvider } from './theme/ThemeProvider';
 import App from './App.jsx';
 import { captureIncomingLink } from './lib/links';

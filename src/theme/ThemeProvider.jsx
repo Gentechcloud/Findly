@@ -6,7 +6,10 @@ import { iosLight, iosDark } from './iosTokens';
 import { nostalgiaLight, nostalgiaDark, nostalgiaWallpaper } from './nostalgiaTokens';
 import { mix, readableOn, luminance } from './colorUtils';
 import { wallpaperCss, getCustomWallpaper, setCustomWallpaper as persistCustomWallpaper } from './wallpapers';
+import { supabase } from '../lib/supabaseClient';
 import { DEFAULT_NAV_ORDER, DEFAULT_NAV_HIDDEN } from '../lib/navTabs';
+import './skinFonts';
+import { resolveSkin } from './skins';
 import { antLight, antDark, ANT_FONT_BODY, ANT_FONT_DISPLAY } from './antTokens';
 import { isNative, setSystemBarsStyle } from '../native';
 
@@ -21,6 +24,7 @@ const DEFAULTS = {
   textSize: 15,              // размер текста в чате, px
   wallpaper: 'none',         // id обоев чата
   nostalgiaWallpaper: 'aqua', // обои темы Nostalgia: aqua | aero | xp | wm
+  customTheme: null,  // кастомное оформление: { key, spec?, opts?, copyId?, trialUntil? }
   navOrder: DEFAULT_NAV_ORDER,  // порядок вкладок нижней панели (телефон)
   navHidden: DEFAULT_NAV_HIDDEN, // скрытые вкладки
   toolsPosition: 'bottom',    // панель инструментов ввода (+, стикеры, кружок, голос): bottom | top
@@ -29,7 +33,12 @@ const DEFAULTS = {
 function loadSaved() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const saved = { ...DEFAULTS, ...JSON.parse(raw) };
+      // 26.1: вкладка «Лента» появилась — старый порядок панели обновляем один раз
+      if (!(saved.navOrder || []).includes('feed')) { saved.navOrder = DEFAULT_NAV_ORDER; saved.navHidden = DEFAULT_NAV_HIDDEN; }
+      return saved;
+    }
     // Миграция со старых ключей (до появления настроек оформления)
     const legacy = { ...DEFAULTS };
     const oldMode = localStorage.getItem('findly-theme-mode');
@@ -48,15 +57,16 @@ export const useColorMode = useAppearance; // старое имя оставле
 
 const NOST_FONT = '"Segoe UI", "Frutiger", "Frutiger Linotype", Tahoma, Verdana, "Trebuchet MS", system-ui, sans-serif';
 
-function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall, toolsPosition, navOrder, navHidden }) {
-  const nost = uiStyle === 'nostalgia';
-  const ant = uiStyle === 'ant';
-  const ios = uiStyle === 'ios' || nost; // раскладка с нижней панелью вкладок на телефоне — общая для iOS и Nostalgia
-  const base = ant ? (mode === 'dark' ? antDark : antLight) : nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
+function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, customWallpaper, nostalgiaWallpaper: nostWall, toolsPosition, navOrder, navHidden, customTheme }) {
+  const skin = resolveSkin(customTheme);
+  const nost = !skin && uiStyle === 'nostalgia';
+  const ant = !skin && uiStyle === 'ant';
+  const ios = !skin && (uiStyle === 'ios' || nost); // раскладка с нижней панелью вкладок на телефоне — общая для iOS и Nostalgia
+  const base = skin ? skin.palette : ant ? (mode === 'dark' ? antDark : antLight) : nost ? (mode === 'dark' ? nostalgiaDark : nostalgiaLight) : ios ? (mode === 'dark' ? iosDark : iosLight) : (mode === 'dark' ? dark : light);
   const t = { ...base };
   if (nost && t.glass) t.glass = { ...t.glass, backdrop: nostalgiaWallpaper(nostWall) };
 
-  if (accent) {
+  if (accent && !skin) {
     // В тёмной теме слишком тёмный акцент подсветляем, чтобы текст оставался читаемым
     const visible = mode === 'dark' && luminance(accent) < 0.12 ? mix(accent, '#FFFFFF', 0.4) : accent;
     t.primary = visible;
@@ -65,7 +75,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
     t.onPrimaryContainer = mode === 'dark' ? mix(visible, '#FFFFFF', 0.75) : mix(visible, '#000000', 0.6);
   }
 
-  const radius = ant
+  const radius = skin ? skin.radius : ant
     ? { small: 8, medium: 12, large: 14, extraLarge: 20 }
     : nost
     ? { small: 4, medium: 6, large: 8, extraLarge: 10 }
@@ -78,8 +88,8 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
     backdropFilter: glass.blur, WebkitBackdropFilter: glass.blur,
     border: `1px solid ${glass.border}`, boxShadow: glass.shadow,
   } : {});
-  const fontBody = ant ? ANT_FONT_BODY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontBody;
-  const fontDisplay = ant ? ANT_FONT_DISPLAY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontDisplay;
+  const fontBody = skin ? skin.fontBody : ant ? ANT_FONT_BODY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontBody;
+  const fontDisplay = skin ? skin.fontDisplay : ant ? ANT_FONT_DISPLAY : nost ? NOST_FONT : ios ? IOS_FONT : typeScale.fontDisplay;
 
   const bubbleIn = t.bubbleIn || t.surface3;
   const bubbleOut = t.primary;
@@ -110,7 +120,7 @@ function buildTheme({ mode, uiStyle, accent, bubbleRadius, textSize, wallpaper, 
       bubbleOutText: t.onPrimary,
     },
     appearance: {
-      uiStyle, ios, nostalgia: nost, ant, navOrder, navHidden, nostalgiaWallpaper: nostWall, toolsPosition, bubbleRadius, textSize, wallpaper,
+      uiStyle, ios, nostalgia: nost, ant, skin: skin ? { key: skin.key, name: skin.name, brand: skin.brand, attrs: skin.attrs, navIcons: skin.navIcons } : null, navOrder, navHidden, nostalgiaWallpaper: nostWall, toolsPosition, bubbleRadius, textSize, wallpaper,
       wallpaperCss: wallpaperCss(wallpaper, mode, customWallpaper),
     },
     shape: { borderRadius: radius.medium },
@@ -206,17 +216,48 @@ export function AppThemeProvider({ children }) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
   }, [state]);
 
-  const resolvedMode = state.mode === 'system' ? (systemDark ? 'dark' : 'light') : state.mode;
+  // Пробная примерка темы (2 минуты) возвращается сама; тема, которую больше не принадлежит владельцу, снимается в настройках оформления
+  useEffect(() => {
+    const t = state.customTheme?.trialUntil;
+    if (!t) return undefined;
+    const left = t - Date.now();
+    if (left <= 0) { setState((x) => ({ ...x, customTheme: null })); return undefined; }
+    const id = setTimeout(() => setState((x) => ({ ...x, customTheme: null })), left);
+    return () => clearTimeout(id);
+  }, [state.customTheme?.trialUntil]);
+
+  const skinNow = useMemo(() => resolveSkin(state.customTheme), [state.customTheme]);
+  const resolvedMode = skinNow ? skinNow.mode : state.mode === 'system' ? (systemDark ? 'dark' : 'light') : state.mode;
 
   useEffect(() => { setSystemBarsStyle(resolvedMode); }, [resolvedMode]);
   useEffect(() => { document.documentElement.dataset.ui = state.uiStyle; }, [state.uiStyle]);
+  // Оформление-предмет: атрибуты и CSS-переменные на <html>, дальше работает skins.css
+  useEffect(() => {
+    const root = document.documentElement;
+    const names = ['skin', 'skinBubble', 'skinNav', 'skinHeader', 'skinShadow', 'skinLabels'];
+    names.forEach((n) => delete root.dataset[n]);
+    Array.from(root.style).filter((k) => k.startsWith('--sk-') || k.startsWith('--c-')).forEach((k) => root.style.removeProperty(k));
+    if (!skinNow) return;
+    root.dataset.skin = skinNow.key;
+    const a = skinNow.attrs || {};
+    if (a.bubble) root.dataset.skinBubble = a.bubble;
+    if (a.nav) root.dataset.skinNav = a.nav;
+    if (a.header) root.dataset.skinHeader = a.header;
+    if (a.shadow) root.dataset.skinShadow = a.shadow;
+    if (a.labels) root.dataset.skinLabels = a.labels;
+    Object.entries(skinNow.vars || {}).forEach(([k, v]) => root.style.setProperty(k, v));
+  }, [skinNow]);
 
   const theme = useMemo(
     () => buildTheme({ ...state, mode: resolvedMode, customWallpaper }),
     [state, resolvedMode, customWallpaper]
   );
 
-  const patch = useCallback((p) => setState((s) => ({ ...s, ...p })), []);
+  const patch = useCallback((p) => {
+    // «Смените тему» из заданий дня: считаем только смену оформления (не панель вкладок)
+    if (('mode' in p) || ('accent' in p) || ('uiStyle' in p) || ('customTheme' in p)) supabase.rpc('task_progress', { p_task: 'change_theme', p_inc: 1 }).then(() => {}, () => {});
+    setState((s) => ({ ...s, ...p }));
+  }, []);
 
   const value = useMemo(() => ({
     ...state,
@@ -225,6 +266,7 @@ export function AppThemeProvider({ children }) {
     setMode: (mode) => patch({ mode }),
     setAccent: (accent) => patch({ accent: typeof accent === 'string' ? accent : accent?.primary || null }),
     setUiStyle: (uiStyle) => patch({ uiStyle }),
+    setCustomTheme: (customTheme) => patch({ customTheme }),
     setNavOrder: (navOrder) => patch({ navOrder }),
     setNavHidden: (navHidden) => patch({ navHidden }),
     setNostalgiaWallpaper: (nostalgiaWallpaper) => patch({ nostalgiaWallpaper }),

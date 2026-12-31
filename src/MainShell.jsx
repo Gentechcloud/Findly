@@ -66,6 +66,9 @@ import { makeTripleTap } from './lib/tripleTap';
 import ForumPage from './features/forum/ForumPage';
 import { takePendingForumLink } from './lib/appLinks';
 import CallsTab from './features/calls/CallsTab';
+import FeedPage from './features/feed/FeedPage';
+import ThemeGuard from './features/themes/ThemeGuard';
+import { TrialBanner } from './features/themes/TryTheme';
 import { NAV_META, visibleTabs } from './lib/navTabs';
 import { registerBackButton, useBackHandler } from './native';
 
@@ -74,23 +77,25 @@ const CHAT_FIELDS = 'id, type, title, avatar_url, description, slow_mode_seconds
 
 function NavRail({ value, onChange, tabs }) {
   const theme = useTheme();
-  const ant = theme.appearance.ant;
+  const skin = theme.appearance.skin;
+  const ant = theme.appearance.ant || !!skin;
+  const icons = skin?.navIcons || {};
   if (ant) {
     // Ant: широкая боковая панель с подписями и засечками в имени, как в Claude
     return (
       <Stack component="nav" sx={{ width: 232, flexShrink: 0, py: 2.5, px: 1.5, gap: 0.25, borderRight: '1px solid', borderColor: 'divider', bgcolor: (t) => t.m3.surface1 }} data-testid="ant-sidebar">
-        <Typography className="ant-serif" sx={{ fontSize: 26, px: 1.5, pb: 2, color: 'text.primary' }}>Findly</Typography>
+        <Typography className="ant-serif" sx={{ fontSize: skin ? 15 : 26, px: 1.5, pb: 2, color: 'text.primary' }}>{skin ? skin.brand : 'Findly'}</Typography>
         {tabs.map((id) => {
           const item = NAV_META[id]; const active = value === item.nav;
           return (
             <Stack key={id} direction="row" alignItems="center" spacing={1.5} onClick={() => onChange(item.nav)}
               sx={{ cursor: 'pointer', px: 1.5, py: 1, borderRadius: '10px', color: active ? 'text.primary' : 'text.secondary', bgcolor: active ? 'action.selected' : 'transparent', fontWeight: active ? 600 : 400, '&:hover': { bgcolor: 'action.hover' } }}>
-              {item.icon}<Typography sx={{ fontSize: 15, fontWeight: 'inherit' }}>{item.label}</Typography>
+              {icons[id] ? <span style={{ fontSize: 22 }}>{icons[id]}</span> : item.icon}<Typography sx={{ fontSize: 15, fontWeight: 'inherit' }}>{item.label}</Typography>
             </Stack>
           );
         })}
         <Box sx={{ flex: 1 }} />
-        <Typography sx={{ fontSize: 11, color: 'text.secondary', px: 1.5, lineHeight: 1.4 }}>Стиль Ant · создан Claude, Anthropic</Typography>
+        <Typography sx={{ fontSize: 11, color: 'text.secondary', px: 1.5, lineHeight: 1.4 }}>{skin ? `Тема: ${skin.name}` : 'Стиль Ant · создан Claude, Anthropic'}</Typography>
       </Stack>
     );
   }
@@ -125,6 +130,8 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const theme = useTheme();
   const iosMobile = theme.appearance.ios && !isDesktop;
   const tabs = visibleTabs(theme.appearance.navOrder, theme.appearance.navHidden);
+  const skinIcons = theme.appearance.skin?.navIcons || {};
+  const navIcon = (id, outline) => (skinIcons[id] ? <span style={{ fontSize: 22, lineHeight: 1 }}>{skinIcons[id]}</span> : outline ? NAV_META[id].outline : NAV_META[id].icon);
   const myId = session.user.id;
   const username = profile?.username || session?.user?.user_metadata?.username || session?.user?.email;
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
@@ -237,6 +244,13 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
     }
     openChat({ id: chatId, type: 'direct', profile: other });
   }
+  // Время в приложении: раз в минуту, пока оно открыто и на экране; 30 минут за сутки дают Soult по званию
+  useEffect(() => {
+    const beat = () => { if (!document.hidden) supabase.rpc('activity_heartbeat', { p_seconds: 60 }); };
+    const t = setInterval(beat, 60000);
+    return () => clearInterval(t);
+  }, []);
+
   // Нажатие на уведомление (Android) открывает нужный чат
   const openByIdRef = useRef(null);
   openByIdRef.current = openChatById;
@@ -310,6 +324,8 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
   const forumInShell = !(theme.appearance.nostalgia && isDesktop);
   const dialogs = (
     <>
+      <ThemeGuard />
+      <TrialBanner />
       {forumInShell && <ForumPage open={forumOpen} onClose={() => setForumOpen(false)} myId={myId} openTarget={forumTarget} onTargetHandled={() => setForumTarget(null)} />}
       <MailCenter
         myId={myId} anchorEl={mailAnchor} onClose={() => setMailAnchor(null)} onFriendsChanged={friendsChanged}
@@ -398,6 +414,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             1: friendsEl,
             2: <ServicesTab compact userId={myId} />,
             5: <CallsTab myId={myId} />,
+            6: <FeedPage myId={myId} />,
             3: <IosSettings
               profile={profile} username={username} email={session.user.email} myId={myId}
               onProfileRefresh={onProfileRefresh} onLogout={onLogout} onOpenAccounts={() => setAccountsOpen(true)} accountCount={accounts.length}
@@ -461,6 +478,12 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                   isAdmin={isAdmin} isStaff={isStaff} onOpenStaff={() => setStaffOpen(true)} onOpenCode={() => setCodeOpen(true)} onOpenAdmin={() => setAdminOpen(true)}
                 />
               )}
+              {nav === 6 && (
+                <>
+                  <IosHeader title="Лента" right={bell(26)} />
+                  <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}><FeedPage myId={myId} /></Box>
+                </>
+              )}
               {nav === 5 && (
                 <>
                   <IosHeader title="Звонки" right={bell(26)} />
@@ -474,7 +497,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 </>
               )}
             </Box>
-            <IosTabBar items={tabs.map((id) => ({ label: NAV_META[id].label, icon: NAV_META[id].outline, activeIcon: NAV_META[id].icon, ...(id === 'chats' && hasUnread ? { dot: true } : {}) }))} value={tabIndex} onChange={(i) => changeNav(NAV_META[tabs[i]].nav)} />
+            <IosTabBar items={tabs.map((id) => ({ label: NAV_META[id].label, icon: navIcon(id, true), activeIcon: navIcon(id, false), ...(id === 'chats' && hasUnread ? { dot: true } : {}) }))} value={tabIndex} onChange={(i) => changeNav(NAV_META[tabs[i]].nav)} />
           </>
         )}
         {dialogs}
@@ -542,6 +565,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
             {nav === 1 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{friendsEl}</Box>}
             {nav === 2 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}><ServicesTab userId={myId} /></Box>}
             {nav === 3 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2 }}>{settingsEl}</Box>}
+            {nav === 6 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', display: 'flex', minHeight: 0 }}><FeedPage myId={myId} /></Box>}
             {nav === 5 && <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 0.5, md: 4 } }}><CallsTab myId={myId} /></Box>}
             {nav === 4 && (
               <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%', p: { xs: 1.5, sm: 2, md: 4 }, pb: isDesktop ? 4 : 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>
@@ -569,7 +593,7 @@ export default function MainShell({ session, profile, onLogout, onProfileRefresh
                 '& .Mui-selected .MuiSvgIcon-root': { bgcolor: 'primary.container', color: 'primary.onContainer' },
               }}
             >
-              {tabs.map((id) => <BottomNavigationAction key={id} label={NAV_META[id].label} icon={NAV_META[id].icon} />)}
+              {tabs.map((id) => <BottomNavigationAction key={id} label={NAV_META[id].label} icon={navIcon(id, false)} />)}
             </BottomNavigation>
           </Paper>
         )}

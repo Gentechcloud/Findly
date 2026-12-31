@@ -10,6 +10,8 @@ import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import CallRoundedIcon from '@mui/icons-material/CallRounded';
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
+import DynamicFeedRoundedIcon from '@mui/icons-material/DynamicFeedRounded';
+import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 
 // Номера разделов (nav) остаются прежними; 5 — «Звонки»
 export const NAV_META = {
@@ -18,11 +20,13 @@ export const NAV_META = {
   services: { nav: 2, label: 'Сервисы', icon: <AppsRoundedIcon />, outline: <AppsOutlinedIcon /> },
   settings: { nav: 3, label: 'Настройки', icon: <SettingsRoundedIcon />, outline: <SettingsOutlinedIcon /> },
   profile: { nav: 4, label: 'Профиль', icon: <PersonRoundedIcon />, outline: <PersonOutlineRoundedIcon /> },
+  feed: { nav: 6, label: 'Лента', icon: <DynamicFeedRoundedIcon />, outline: <DynamicFeedOutlinedIcon /> },
   calls: { nav: 5, label: 'Звонки', icon: <CallRoundedIcon />, outline: <CallOutlinedIcon /> },
 };
 export const NAV_IDS = Object.keys(NAV_META);
-export const DEFAULT_NAV_ORDER = ['chats', 'friends', 'services', 'settings', 'profile', 'calls'];
-export const DEFAULT_NAV_HIDDEN = ['calls'];
+// Лента — посередине панели; «Сервисы» перенесены в Findline (поиск)
+export const DEFAULT_NAV_ORDER = ['chats', 'friends', 'feed', 'profile', 'settings', 'services', 'calls'];
+export const DEFAULT_NAV_HIDDEN = ['calls', 'services'];
 export const NAV_LOCKED = ['chats', 'settings']; // нельзя скрыть
 
 // Порядок и видимость: «Чаты» и «Настройки» всегда на панели

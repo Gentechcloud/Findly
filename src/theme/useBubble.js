@@ -12,6 +12,10 @@ export default function useBubbleSx(mine) {
     backgroundImage: mine ? 'linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 62%)' : 'none',
     boxShadow: '0 1px 3px rgba(20,30,80,0.08)',
   } : {};
+  if (theme.appearance.skin) {
+    // Кастомное оформление: цвета из палитры, форму и рамку дорисовывает skins.css
+    return { bgcolor: mine ? theme.m3.primary : theme.m3.bubbleIn, color: mine ? theme.m3.onPrimary : theme.m3.onSurface, borderRadius: `${Math.min(r, 22)}px`, fontSize: textSize, lineHeight: 1.5 };
+  }
   if (theme.appearance.ant) {
     // Ant: чужие сообщения — просто текст с тонкой линией слева (как ответы в Claude), свои — мягкая карточка
     return {
